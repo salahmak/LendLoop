@@ -66,6 +66,13 @@ services:
       N8N_TO_CONVEX_SECRET: ${N8N_TO_CONVEX_SECRET:?run npm run init-secrets}
       DISCORD_URL_KEY: ${DISCORD_URL_KEY:?run npm run init-secrets}
       N8N_WEBHOOK_URL: http://n8n:5678/webhook/lendloop-events
+      # Photo bucket (ADR 0007): Convex reaches MinIO on the compose network,
+      # browsers on the published port. Presigned URLs use the browser address.
+      S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: http://localhost:${S3_PORT:-9000}
+      S3_BUCKET: lendloop-photos
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?run npm run init-secrets}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?run npm run init-secrets}
     volumes:
       - convex-keys:/keys:ro
     depends_on:
@@ -73,6 +80,8 @@ services:
         condition: service_healthy
       convex-admin-key:
         condition: service_completed_successfully
+      minio:
+        condition: service_started
 
   # One-shot: imports credentials and workflows into n8n's database, then
   # publishes them. Runs before n8n starts because CLI imports do not reach a
@@ -115,6 +124,24 @@ services:
       n8n-init:
         condition: service_completed_successfully
 
+  # S3-compatible storage for tool photos (ADR 0007). MinIO stopped publishing
+  # images in 2025; this is Chainguard's build from source, pinned by digest.
+  # Browsers upload to and load photos from presigned URLs on port 9000
+  # (S3_PORT in .env moves it if 9000 is taken).
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:${MINIO_DIGEST:-f6243be11aaaa2fe654d260558e2b3fcef50135e78a3abfd0db802b13444f059}
+    command: ["server", "/data"]
+    ports:
+      - "127.0.0.1:${S3_PORT:-9000}:9000"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:?run npm run init-secrets}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:?run npm run init-secrets}
+      # Browser uploads are accepted only from the app (3000) and `npm run dev -- -p 3001`.
+      MINIO_API_CORS_ALLOW_ORIGIN: http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001
+      MINIO_BROWSER: "off"
+    volumes:
+      - minio-data:/data
+
   mailpit:
     image: axllent/mailpit:${MAILPIT_TAG:-v1.34.0}
     ports:
@@ -140,3 +167,4 @@ volumes:
   convex-data:
   convex-keys:
   n8n-data:
+  minio-data:

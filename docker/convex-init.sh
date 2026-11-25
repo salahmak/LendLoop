@@ -8,7 +8,8 @@ export CONVEX_SELF_HOSTED_ADMIN_KEY
 
 echo "convex-init: setting environment variables"
 for name in CLERK_JWT_ISSUER_DOMAIN APP_TIME_ZONE ADMIN_EMAILS DEMO_MODE \
-  CONVEX_TO_N8N_SECRET N8N_TO_CONVEX_SECRET DISCORD_URL_KEY N8N_WEBHOOK_URL; do
+  CONVEX_TO_N8N_SECRET N8N_TO_CONVEX_SECRET DISCORD_URL_KEY N8N_WEBHOOK_URL \
+  S3_ENDPOINT S3_PUBLIC_ENDPOINT S3_BUCKET S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do
   value="$(printenv "$name" || true)"
   if [ -n "$value" ]; then
     npx convex env set "$name" "$value" >/dev/null
@@ -20,6 +21,9 @@ done
 
 echo "convex-init: deploying functions"
 npx convex deploy --yes
+
+echo "convex-init: creating the photo bucket"
+npx convex run photos:ensureBucket
 
 if [ -f convex/seed.ts ]; then
   echo "convex-init: seeding demo data"

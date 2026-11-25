@@ -1,7 +1,10 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 
-/** Only the landing page is public; every other page needs a signed-in member. */
-const isPublic = createRouteMatcher(["/"]);
+/**
+ * Only the landing page and photo links are public; every other page needs a
+ * signed-in member. Convex decides which photos a visitor may see (ADR 0007).
+ */
+const isPublic = createRouteMatcher(["/", "/photos/(.*)"]);
 
 export default clerkMiddleware(async (auth, req) => {
   if (!isPublic(req)) await auth.protect();

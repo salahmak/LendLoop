@@ -6,7 +6,7 @@ import { api } from "@/convex/_generated/api";
 import { CATEGORY_LABELS } from "@/convex/lib/categories";
 import { GridSkeleton } from "@/components/bits";
 import { HomeView } from "@/components/HomeView";
-import { ToolArt } from "@/components/Icon";
+import { ToolImage } from "@/components/ToolImage";
 import { plural } from "@/components/format";
 
 export default function Page() {
@@ -84,7 +84,7 @@ async function PublicTools() {
           {tools.map((tool, i) => (
             <li className="card" key={i}>
               <span className="tile">
-                <ToolArt category={tool.category} />
+                <ToolImage category={tool.category} photoUrl={tool.photoUrl} />
               </span>
               <span className="name">{tool.name}</span>
               <span className="meta">{CATEGORY_LABELS[tool.category]}</span>

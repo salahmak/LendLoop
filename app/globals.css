@@ -773,6 +773,43 @@ a.row:hover {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+/* Tool photos fill their tile, hero or thumb; the drawing shows when there is none. */
+.tile,
+.thumb,
+.detail-hero {
+  overflow: hidden;
+}
+.thumb {
+  position: relative;
+}
+img.photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tile .badge {
+  z-index: 1;
+}
+.photo-editor {
+  display: grid;
+  grid-template-columns: minmax(120px, 200px) 1fr;
+  gap: 16px;
+  align-items: start;
+}
+.photo-editor .tile {
+  margin: 0;
+}
+.photo-controls {
+  display: grid;
+  gap: 12px;
+}
+@media (max-width: 480px) {
+  .photo-editor {
+    grid-template-columns: 1fr;
+  }
+}
 .detail-hero .ph {
   position: absolute;
   bottom: 10px;

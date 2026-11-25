@@ -2,7 +2,7 @@
 
 A neighborhood tool-lending board. Neighbors list tools, ask to borrow them for a date range, and the lender approves, hands over, and marks the tool returned. Every step notifies the other person through n8n, and borrowers who keep a tool too long get one reminder a day.
 
-Built with Next.js 16 (App Router), Clerk, self-hosted Convex, n8n and TypeScript. Everything runs locally with one `docker compose` command.
+Built with Next.js 16 (App Router), Clerk, self-hosted Convex, n8n, MinIO (S3-compatible photo storage) and TypeScript. Everything runs locally with one `docker compose` command.
 
 - [Quick start](#quick-start)
 - [Demo walkthrough](#demo-walkthrough)
@@ -61,6 +61,7 @@ The first start takes a few minutes. One-shot containers deploy the Convex funct
 | Mailpit (every email lands here; nothing leaves your machine) | http://127.0.0.1:8025 |
 | n8n editor                                                    | http://127.0.0.1:5678 |
 | Convex dashboard                                              | http://127.0.0.1:6791 |
+| MinIO (photo bucket; S3 API only, no console)                 | http://127.0.0.1:9000 |
 
 **n8n owner (optional):** the workflows run without it. To look at them in the editor, open http://127.0.0.1:5678 once and create the owner account. The Convex dashboard asks for the admin key: `docker compose exec convex-backend ./generate_admin_key.sh`.
 
@@ -86,7 +87,8 @@ Use a private window per person to stay signed in as two people at once.
    Ana gets one reminder. Running it again the same day sends nothing new.
 5. **A failed delivery and a retry.** Stop Mailpit (`docker compose stop mailpit`) and cause any notification. Each attempt fails as unreachable, and Convex tries again 30 seconds later. After the third attempt (about three minutes), the delivery is recorded as `failed` with `CHANNEL_UNREACHABLE`. As Priya, open **Admin → Failed**: the message is listed with who it was for, the channel, and the code. Start Mailpit again (`docker compose start mailpit`) and press **Retry**: the email arrives and the row leaves the list.
 6. **Discord instead of email.** In a Discord server you manage, open a channel's **Edit channel → Integrations → Webhooks → New Webhook** and copy its URL. In LendLoop, open **Settings**, choose **Discord**, paste the URL and save. Press **Send test**: the message appears in the channel, and the settings page shows "Delivered by Discord". The URL is stored encrypted and never shown again ([ADR 0005](docs/adr/0005-discord-ticket.md)). An invite link or any other URL is refused with a hint. **Remove** switches you back to email.
-7. **Admin pages.** Priya also sees **All loans**, an **Audit log** (role grants, trusted lender changes, removed listings), and **Members**, where a switch marks someone as a trusted lender. Other members get no Admin tab, and the pages refuse them.
+7. **A tool photo.** As Sam, open one of your tools, choose **Add a photo** (or edit the listing), and pick any picture. The browser strips its location data, shrinks it, and uploads it straight to MinIO. It shows on Browse and, signed out, on the landing page. Untick **Show the photo on the public page** and it disappears from the landing page but stays visible to members. See [ADR 0007](docs/adr/0007-tool-photos.md).
+8. **Admin pages.** Priya also sees **All loans**, an **Audit log** (role grants, trusted lender changes, removed listings), and **Members**, where a switch marks someone as a trusted lender. Other members get no Admin tab, and the pages refuse them.
 
 The public landing page at http://127.0.0.1:3000 (signed out) shows available tools without owner names.
 
@@ -102,20 +104,22 @@ The public landing page at http://127.0.0.1:3000 (signed out) shows available to
 
 `.env` is the single source. Compose passes values to the containers that need them, and `convex-init` copies the Convex ones into the Convex deployment.
 
-| Variable                            | Set by             | Used by     | Purpose                                                                       |
-| ----------------------------------- | ------------------ | ----------- | ----------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | you                | web         | Clerk browser key                                                             |
-| `CLERK_SECRET_KEY`                  | you                | web         | Clerk server key                                                              |
-| `CLERK_JWT_ISSUER_DOMAIN`           | you                | Convex      | Clerk Frontend API URL; Convex validates tokens against it                    |
-| `APP_TIME_ZONE`                     | default `UTC`      | Convex, n8n | Where a calendar day starts: loan dates, "today", overdue, the 09:00 schedule |
-| `ADMIN_EMAILS`                      | default demo admin | Convex      | Comma-separated verified emails that get the admin role at sign-in            |
-| `DEMO_MODE`                         | default `true`     | Convex      | Seeds demo data and lets `+clerk_test` emails link to the demo members        |
-| `CONVEX_INSTANCE_NAME`              | default            | Convex      | Self-hosted instance name                                                     |
-| `CONVEX_INSTANCE_SECRET`            | `init-secrets`     | Convex      | Derives the Convex admin key                                                  |
-| `CONVEX_TO_N8N_SECRET`              | `init-secrets`     | Convex, n8n | HMAC key for Convex → n8n requests                                            |
-| `N8N_TO_CONVEX_SECRET`              | `init-secrets`     | Convex, n8n | HMAC key for n8n → Convex requests                                            |
-| `DISCORD_URL_KEY`                   | `init-secrets`     | Convex      | Encrypts stored Discord webhook URLs                                          |
-| `N8N_ENCRYPTION_KEY`                | `init-secrets`     | n8n         | Encrypts n8n's stored credentials                                             |
+| Variable                                   | Set by             | Used by       | Purpose                                                                       |
+| ------------------------------------------ | ------------------ | ------------- | ----------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`        | you                | web           | Clerk browser key                                                             |
+| `CLERK_SECRET_KEY`                         | you                | web           | Clerk server key                                                              |
+| `CLERK_JWT_ISSUER_DOMAIN`                  | you                | Convex        | Clerk Frontend API URL; Convex validates tokens against it                    |
+| `APP_TIME_ZONE`                            | default `UTC`      | Convex, n8n   | Where a calendar day starts: loan dates, "today", overdue, the 09:00 schedule |
+| `ADMIN_EMAILS`                             | default demo admin | Convex        | Comma-separated verified emails that get the admin role at sign-in            |
+| `DEMO_MODE`                                | default `true`     | Convex        | Seeds demo data and lets `+clerk_test` emails link to the demo members        |
+| `CONVEX_INSTANCE_NAME`                     | default            | Convex        | Self-hosted instance name                                                     |
+| `CONVEX_INSTANCE_SECRET`                   | `init-secrets`     | Convex        | Derives the Convex admin key                                                  |
+| `CONVEX_TO_N8N_SECRET`                     | `init-secrets`     | Convex, n8n   | HMAC key for Convex → n8n requests                                            |
+| `N8N_TO_CONVEX_SECRET`                     | `init-secrets`     | Convex, n8n   | HMAC key for n8n → Convex requests                                            |
+| `DISCORD_URL_KEY`                          | `init-secrets`     | Convex        | Encrypts stored Discord webhook URLs                                          |
+| `N8N_ENCRYPTION_KEY`                       | `init-secrets`     | n8n           | Encrypts n8n's stored credentials                                             |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | `init-secrets`     | MinIO, Convex | Photo bucket credentials; Convex signs upload and read links with them        |
+| `S3_PORT`                                  | default `9000`     | MinIO, Convex | Host port for MinIO, if 9000 is taken on your machine                         |
 
 Compose fails fast with a clear message if a required value is missing.
 
@@ -127,7 +131,9 @@ flowchart TB
   B -->|127.0.0.1:3210 / 3211| CB[convex-backend]
   B -->|127.0.0.1:8025| MP[mailpit UI]
   B -->|127.0.0.1:5678| N8N[n8n editor]
-  CI[convex-init: deploy, env, seed] --> CB
+  B -->|127.0.0.1:9000, presigned PUT/GET| S3[minio: photo bucket]
+  CI[convex-init: deploy, env, bucket, seed] --> CB
+  CB -->|minio:9000, signed HEAD/DELETE| S3
   WEB -->|convex-backend:3210| CB
   CB -->|http://n8n:5678/webhook, signed| N8N
   N8N -->|http://convex-backend:3211/n8n/*, signed| CB
@@ -136,25 +142,26 @@ flowchart TB
   NI[n8n-init: credentials, import, publish] --> N8N
 ```
 
-- **Clerk proves who you are; Convex decides what you may do.** Every Convex function goes through one of six wrappers in `convex/lib/access.ts` (public, identity, member, admin for queries and mutations), and a lint rule forbids the raw `query`/`mutation` builders elsewhere. See [ADR 0003](docs/adr/0003-clerk-authn-convex-authz.md).
+- **Clerk proves who you are; Convex decides what you may do.** Every Convex function goes through one of seven wrappers in `convex/lib/access.ts` (public, identity, member, admin for queries and mutations, plus one public action for photo links), and a lint rule forbids the raw `query`/`mutation` builders elsewhere. See [ADR 0003](docs/adr/0003-clerk-authn-convex-authz.md).
 - **Every row belongs to a neighborhood.** Member functions get the caller's neighborhood from their membership, never from the request. One neighborhood exists today; [ADR 0004](docs/adr/0004-neighborhood-scoping.md) is the path to many.
 - **Loan rules are one table.** `convex/lib/loanRules.ts` maps (status, action) to the next status and who may do it. Every loan mutation goes through it, and overdue is computed, never stored.
 - **Convex owns state; n8n owns sending.** Convex decides who gets told what and records every attempt. n8n verifies, formats and sends, and adding a channel needs no Convex change. See [ADR 0006](docs/adr/0006-channel-adapters.md).
 
 Code map:
 
-| Path                                               | What lives there                                                                |
-| -------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `app/`, `components/`                              | Next.js routes and UI (plain CSS from the approved design in `app/globals.css`) |
-| `convex/lib/access.ts`                             | The six access wrappers                                                         |
-| `convex/tools.ts`, `convex/loans.ts`               | Listings and the loan lifecycle                                                 |
-| `convex/lib/events.ts`, `convex/lib/recipients.ts` | Event log and the who-gets-notified table                                       |
-| `convex/outbox.ts`, `convex/lib/delivery.ts`       | Delivery relay, status tracking, stale sweep, retry                             |
-| `convex/http.ts`, `convex/n8n.ts`                  | Signed endpoints n8n calls                                                      |
-| `convex/settings.ts`, `convex/discordTickets.ts`   | Notification channel, encrypted webhook, test send, single-use tickets          |
-| `convex/activity.ts`, `convex/admin.ts`            | Loan activity feed; admin loans, failures, audit log, members                   |
-| `n8n/build-workflows.mjs`                          | Source of every n8n workflow (generates `n8n/workflows/*.json`)                 |
-| `n8n/init/`                                        | Credentials template and the import script                                      |
+| Path                                                  | What lives there                                                                |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `app/`, `components/`                                 | Next.js routes and UI (plain CSS from the approved design in `app/globals.css`) |
+| `convex/lib/access.ts`                                | The seven access wrappers                                                       |
+| `convex/tools.ts`, `convex/loans.ts`                  | Listings and the loan lifecycle                                                 |
+| `convex/lib/events.ts`, `convex/lib/recipients.ts`    | Event log and the who-gets-notified table                                       |
+| `convex/outbox.ts`, `convex/lib/delivery.ts`          | Delivery relay, status tracking, stale sweep, retry                             |
+| `convex/http.ts`, `convex/n8n.ts`                     | Signed endpoints n8n calls                                                      |
+| `convex/settings.ts`, `convex/discordTickets.ts`      | Notification channel, encrypted webhook, test send, single-use tickets          |
+| `convex/activity.ts`, `convex/admin.ts`               | Loan activity feed; admin loans, failures, audit log, members                   |
+| `convex/photos.ts`, `convex/lib/s3.ts`, `app/photos/` | Tool photos: presigned upload, access check, redirect to a short-lived link     |
+| `n8n/build-workflows.mjs`                             | Source of every n8n workflow (generates `n8n/workflows/*.json`)                 |
+| `n8n/init/`                                           | Credentials template and the import script                                      |
 
 ## How notifications flow
 
@@ -201,16 +208,17 @@ sequenceDiagram
 - **Error text.** Errors are stored as codes from a closed set. Any message is capped at 200 characters with URLs removed, so a webhook URL in an error never lands in the database.
 - **Retention.** n8n prunes execution data after 7 days.
 - **Public page.** The signed-out landing page lists available tools without owner names.
+- **Tool photos.** The browser re-encodes each photo before upload, which removes EXIF data such as GPS position. Uploads use a 5-minute URL signed for one key, the JPEG type and the exact size (at most 5 MB), so the bucket refuses anything else. The bucket is private. Every image load gets a link valid for 10 minutes at most, issued only after Convex checks who is asking: public photos for anyone, hidden ones for members only. Removing a photo deletes the object. See [ADR 0007](docs/adr/0007-tool-photos.md).
 
 ## Where to find each evaluation criterion
 
-| Criterion                                                | Where                                                                                                                                                                                       |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Code structure and clarity                               | [Architecture](#architecture) code map; `convex/lib/access.ts`, `convex/lib/loanRules.ts`, `convex/lib/recipients.ts`                                                                       |
-| Security-minded thinking                                 | [Security and data minimization](#security-and-data-minimization); [ADR 0003](docs/adr/0003-clerk-authn-convex-authz.md), [ADR 0005](docs/adr/0005-discord-ticket.md); `convex/lib/hmac.ts` |
-| UX and practicality                                      | [Demo walkthrough](#demo-walkthrough); the app at phone width and desktop                                                                                                                   |
-| Integration design, reliability and error handling (n8n) | [How notifications flow](#how-notifications-flow); [ADR 0002](docs/adr/0002-transactional-outbox.md), [ADR 0006](docs/adr/0006-channel-adapters.md); `n8n/build-workflows.mjs`              |
-| Documentation and reasoning                              | This README and [`docs/adr/`](docs/adr/)                                                                                                                                                    |
+| Criterion                                                | Where                                                                                                                                                                                                                                                     |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Code structure and clarity                               | [Architecture](#architecture) code map; `convex/lib/access.ts`, `convex/lib/loanRules.ts`, `convex/lib/recipients.ts`                                                                                                                                     |
+| Security-minded thinking                                 | [Security and data minimization](#security-and-data-minimization); [ADR 0003](docs/adr/0003-clerk-authn-convex-authz.md), [ADR 0005](docs/adr/0005-discord-ticket.md), [ADR 0007](docs/adr/0007-tool-photos.md); `convex/lib/hmac.ts`, `convex/lib/s3.ts` |
+| UX and practicality                                      | [Demo walkthrough](#demo-walkthrough); the app at phone width and desktop                                                                                                                                                                                 |
+| Integration design, reliability and error handling (n8n) | [How notifications flow](#how-notifications-flow); [ADR 0002](docs/adr/0002-transactional-outbox.md), [ADR 0006](docs/adr/0006-channel-adapters.md); `n8n/build-workflows.mjs`                                                                            |
+| Documentation and reasoning                              | This README and [`docs/adr/`](docs/adr/)                                                                                                                                                                                                                  |
 
 ## Developing
 
@@ -236,6 +244,7 @@ To run Next.js on the host against the compose backend: `scripts/write-env-local
 - **Clerk changes don't flow back.** Deleting a user or changing a name in Clerk isn't synced to Convex, because Clerk webhooks can't reach a local Convex. Production would add a signed Clerk webhook endpoint.
 - **Demo linking is demo-only.** Linking a sign-in to a seeded member by email is allowed only in demo mode, only for `+clerk_test` emails, and only once. Production turns `DEMO_MODE` off.
 - **No admin promotion UI.** Admins come from `ADMIN_EMAILS`.
+- **Photo storage key.** Convex signs with MinIO's root key. Production uses a key allowed only to read, write and delete objects in the photos bucket, plus a lifecycle rule for uploads that were never finished ([ADR 0007](docs/adr/0007-tool-photos.md)). MinIO's own images were withdrawn in 2025, so compose uses Chainguard's build, pinned by digest. In production the same code points at AWS S3 or Cloudflare R2.
 - **Seeded loans have short histories.** The demo seed inserts loans directly, so their activity feed starts at the seeded state. Loans you create in the app show every step.
 
 What changes for production:
@@ -259,3 +268,4 @@ Not done from the plan: the 2–3 minute screen recording of the walkthrough, an
 - [0004 Neighborhood scoping](docs/adr/0004-neighborhood-scoping.md)
 - [0005 Discord webhooks reach n8n only through a single-use ticket](docs/adr/0005-discord-ticket.md)
 - [0006 Channel adapters in n8n](docs/adr/0006-channel-adapters.md)
+- [0007 Tool photos in S3-compatible storage, through presigned URLs](docs/adr/0007-tool-photos.md)

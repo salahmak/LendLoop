@@ -12,7 +12,9 @@ import { AppShell, useMember } from "./AppShell";
 import { AvailabilityStatus, Empty, ErrorAlert, ListSkeleton, TrustedBadge } from "./bits";
 import { clashingDays, DateRangePicker, type Selection } from "./DateRangePicker";
 import { formatDate, formatRange, plural, rangeLength } from "./format";
-import { Icon, ToolArt } from "./Icon";
+import { Icon } from "./Icon";
+import { PhotoEditor } from "./PhotoEditor";
+import { ToolImage } from "./ToolImage";
 import { ConfirmSheet, Sheet } from "./Sheet";
 import { useToast } from "./Toast";
 import { ToolForm } from "./ToolForm";
@@ -99,6 +101,7 @@ function EditTool() {
       <div className="pad" style={{ paddingBottom: 0 }}>
         <h1 className="page-title">Edit {tool.name}</h1>
       </div>
+      <PhotoEditor tool={tool} />
       <ToolForm
         initial={tool}
         submitLabel="Save changes"
@@ -144,8 +147,15 @@ function ToolDetail() {
   return (
     <>
       <div className="detail-hero">
-        <ToolArt category={tool.category} />
-        <span className="ph">No photo yet</span>
+        <ToolImage category={tool.category} photoUrl={tool.photoUrl} eager />
+        {!tool.photoUrl &&
+          (tool.isMine ? (
+            <Link className="ph" href={`/tools/${tool._id}/edit`}>
+              Add a photo
+            </Link>
+          ) : (
+            <span className="ph">No photo yet</span>
+          ))}
       </div>
       <section className="pad" style={{ display: "grid", gap: 10 }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>

@@ -8,6 +8,7 @@ import { recordEvent } from "./lib/events";
 import { isClosed, isOverdue, type LoanAction, type LoanActor } from "./lib/loanRules";
 import { assertNoBookedOverlap, bookedLoans, changeLoan, loansWithStatus } from "./lib/loans";
 import { getActiveTool } from "./lib/tools";
+import { photoPath } from "./lib/photos";
 
 const NOTE_MAX = 280;
 /** Each list view shows at most this many loans, newest first. */
@@ -134,6 +135,7 @@ export async function partyLoanView(ctx: QueryCtx, loan: Doc<"loans">, day: stri
     toolId: loan.toolId,
     toolName: tool?.name ?? "",
     toolCategory: tool?.category ?? "hand_tools",
+    toolPhotoUrl: tool ? photoPath(tool) : null,
     lenderFirstName: lender?.firstName ?? "",
     borrowerFirstName: borrower?.firstName ?? "",
     start: loan.start,
@@ -226,6 +228,7 @@ export const myListingsWithLoans = memberQuery({
           _id: t._id,
           name: t.name,
           category: t.category,
+          photoUrl: photoPath(t),
           pendingCount: pending.length,
           currentLoan: current ? await partyLoanView(ctx, current, day) : null,
         };

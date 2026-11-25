@@ -11,7 +11,8 @@ import { CHANNEL_NAME, type DeliveryErrorCode } from "@/convex/lib/payload";
 import { AppShell, useMember } from "./AppShell";
 import { Empty, ErrorAlert, ListSkeleton, LoanBadge } from "./bits";
 import { formatRange, formatStamp, plural } from "./format";
-import { Icon, ToolArt, type IconName } from "./Icon";
+import { Icon, type IconName } from "./Icon";
+import { ToolImage } from "./ToolImage";
 import { useRun } from "./useRun";
 
 const PAGE_SIZE = 50;
@@ -123,7 +124,7 @@ function AllLoans() {
           {results.map((loan) => (
             <div key={loan._id} className="row">
               <span className="thumb">
-                <ToolArt category={loan.toolCategory} />
+                <ToolImage category={loan.toolCategory} photoUrl={loan.toolPhotoUrl} />
               </span>
               <span className="t">
                 <b>

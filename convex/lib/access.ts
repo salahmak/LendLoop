@@ -6,8 +6,9 @@
  */
 import { customMutation, customQuery } from "convex-helpers/server/customFunctions";
 import type { UserIdentity } from "convex/server";
+import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import { mutation, query, type QueryCtx } from "../_generated/server";
+import { action, mutation, query, type QueryCtx } from "../_generated/server";
 import { appError } from "./errors";
 import { getDefaultNeighborhood, getMembership } from "./neighborhoods";
 
@@ -68,8 +69,25 @@ async function resolveAdmin(ctx: QueryCtx): Promise<MemberCtx> {
   return member;
 }
 
+/** The caller as a member, or null when signed out or not a member. */
+export async function currentMember(ctx: QueryCtx): Promise<MemberCtx | null> {
+  try {
+    return await resolveMember(ctx);
+  } catch (error) {
+    // Only "signed out" or "not a member" mean no access; anything else is a real failure.
+    if (error instanceof ConvexError) return null;
+    throw error;
+  }
+}
+
 /** No identity. Reserved for the public landing page's available-tools list. */
 export const publicQuery = query;
+
+/**
+ * No identity. Reserved for `photos.signedPhotoUrl`, which signs a link only after
+ * an internal query (run with the caller's identity) allows it.
+ */
+export const publicAction = action;
 
 /** Identity but no membership yet. Reserved for `users.syncMe`. */
 export const identityMutation = customMutation(mutation, {

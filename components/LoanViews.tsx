@@ -22,7 +22,8 @@ import {
   type LoanView,
 } from "./bits";
 import { daysLate, formatDay, formatRange, formatStampDay, plural } from "./format";
-import { Icon, ToolArt } from "./Icon";
+import { Icon } from "./Icon";
+import { ToolImage } from "./ToolImage";
 import { RequestCard } from "./RequestCard";
 import { ConfirmSheet } from "./Sheet";
 import { useToast } from "./Toast";
@@ -205,7 +206,7 @@ function MyListings() {
           return (
             <Link className="row" key={tool._id} href={`/tools/${tool._id}`}>
               <span className="thumb">
-                <ToolArt category={tool.category} />
+                <ToolImage category={tool.category} photoUrl={tool.photoUrl} />
               </span>
               <span className="t">
                 <b>{tool.name}</b>
@@ -278,7 +279,7 @@ function LoanDetail({ loanId }: { loanId: Id<"loans"> }) {
       <section className="pad" style={{ display: "grid", gap: 16 }}>
         <div className="who">
           <span className="thumb">
-            <ToolArt category={loan.toolCategory} />
+            <ToolImage category={loan.toolCategory} photoUrl={loan.toolPhotoUrl} />
           </span>
           <span className="t">
             <Link href={`/tools/${loan.toolId}`} style={{ textDecoration: "none" }}>

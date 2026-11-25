@@ -11,6 +11,8 @@ const SECRETS: Record<string, () => string> = {
   N8N_TO_CONVEX_SECRET: () => randomBytes(32).toString("hex"),
   DISCORD_URL_KEY: () => randomBytes(32).toString("base64"),
   N8N_ENCRYPTION_KEY: () => randomBytes(24).toString("hex"),
+  S3_ACCESS_KEY_ID: () => `lendloop-${randomBytes(6).toString("hex")}`,
+  S3_SECRET_ACCESS_KEY: () => randomBytes(24).toString("hex"),
 };
 
 const source = existsSync(".env") ? ".env" : ".env.example";
@@ -29,7 +31,20 @@ const out = lines.map((line) => {
   return line;
 });
 
-writeFileSync(".env", out.join("\n"), { mode: 0o600 });
+// An .env from an older checkout may lack secrets added since: append them.
+const appended: string[] = [];
+for (const [key, make] of Object.entries(SECRETS)) {
+  if (!out.some((line) => line.startsWith(`${key}=`))) {
+    filled.push(key);
+    appended.push(`${key}=${make()}`);
+  }
+}
+const text = out.join("\n");
+writeFileSync(
+  ".env",
+  appended.length ? `${text.replace(/\n*$/, "\n")}${appended.join("\n")}\n` : text,
+  { mode: 0o600 },
+);
 console.log(
   filled.length
     ? `Wrote .env with new values for: ${filled.join(", ")}`

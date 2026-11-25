@@ -55,7 +55,7 @@ describe("public available tools (R1)", () => {
     const { t, sam } = await setup();
     await sam.mutation(api.tools.createTool, drill);
     expect(await t.query(api.tools.publicAvailableTools, {})).toEqual([
-      { name: "Drill", category: "power_tools" },
+      { name: "Drill", category: "power_tools", photoUrl: null },
     ]);
   });
 

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { api } from "@/convex/_generated/api";
 import { ErrorAlert, type LoanView } from "./bits";
 import { formatRange, plural, rangeLength } from "./format";
-import { ToolArt } from "./Icon";
+import { ToolImage } from "./ToolImage";
 import { useToast } from "./Toast";
 import { useRun } from "./useRun";
 
@@ -20,7 +20,7 @@ export function RequestCard({ loan }: { loan: LoanView }) {
     <div className="action">
       <div className="who">
         <span className="thumb">
-          <ToolArt category={loan.toolCategory} />
+          <ToolImage category={loan.toolCategory} photoUrl={loan.toolPhotoUrl} />
         </span>
         <span className="t">
           <span>

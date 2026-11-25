@@ -4,7 +4,8 @@ import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 import { CATEGORY_LABELS } from "@/convex/lib/categories";
 import { daysLate, formatRange, plural } from "./format";
-import { Icon, ToolArt, type IconName } from "./Icon";
+import { Icon, type IconName } from "./Icon";
+import { ToolImage } from "./ToolImage";
 
 export type LoanView = FunctionReturnType<typeof api.loans.myRequests>[number];
 export type ToolView = FunctionReturnType<typeof api.tools.listTools>[number];
@@ -63,7 +64,7 @@ export function LoanRow({ loan, viewer }: { loan: LoanView; viewer: "lender" | "
   return (
     <Link className="row" href={`/loans/${loan._id}`}>
       <span className="thumb">
-        <ToolArt category={loan.toolCategory} />
+        <ToolImage category={loan.toolCategory} photoUrl={loan.toolPhotoUrl} />
       </span>
       <span className="t">
         <b>{title}</b>
@@ -82,7 +83,7 @@ export function ToolCard({ tool }: { tool: ToolView }) {
     <Link className="card" href={`/tools/${tool._id}`}>
       <span className="tile">
         {tool.ownerTrusted && <TrustedBadge />}
-        <ToolArt category={tool.category} />
+        <ToolImage category={tool.category} photoUrl={tool.photoUrl} />
       </span>
       <span className="name">{tool.name}</span>
       <span className="meta">

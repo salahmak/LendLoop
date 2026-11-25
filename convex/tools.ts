@@ -15,6 +15,7 @@ import { recordEvent } from "./lib/events";
 import { bookedLoans, changeLoan, loansWithStatus } from "./lib/loans";
 import { getActiveTool } from "./lib/tools";
 import { getDefaultNeighborhood, getMembership } from "./lib/neighborhoods";
+import { dropPhoto, photoPath } from "./lib/photos";
 
 const toolFields = {
   name: v.string(),
@@ -72,12 +73,15 @@ function toolView(t: Doc<"tools">) {
     category: t.category,
     condition: t.condition,
     description: t.description,
+    photoUrl: photoPath(t),
+    photoMembersOnly: t.photoMembersOnly ?? false,
   };
 }
 
 /**
- * The public landing page list (R1): name and category only, for tools not
- * out on loan right now. Nothing else about members or loans leaves here.
+ * The public landing page list (R1): name and category, plus the photo unless
+ * its owner opted out (ADR 0007), for tools not out on loan right now.
+ * Nothing about members or loans leaves here.
  */
 export const publicAvailableTools = publicQuery({
   args: {},
@@ -88,7 +92,12 @@ export const publicAvailableTools = publicQuery({
     const rows = await Promise.all(
       tools.map(async (t) => {
         const onLoan = await loansWithStatus(ctx, t._id, "picked_up").first();
-        return onLoan ? null : { name: t.name, category: t.category };
+        if (onLoan) return null;
+        return {
+          name: t.name,
+          category: t.category,
+          photoUrl: t.photoMembersOnly ? null : photoPath(t),
+        };
       }),
     );
     return rows.filter((r) => r !== null);
@@ -210,6 +219,7 @@ export const deleteTool = memberMutation({
       });
     }
     await ctx.db.patch(toolId, { deletedAt: Date.now() });
+    await dropPhoto(ctx, tool);
   },
 });
 
@@ -220,7 +230,7 @@ export const deleteTool = memberMutation({
 export const adminRemoveTool = adminMutation({
   args: { toolId: v.id("tools") },
   handler: async (ctx, { toolId }) => {
-    await getActiveTool(ctx, toolId);
+    const tool = await getActiveTool(ctx, toolId);
     const event = {
       actorId: ctx.user._id,
       type: "tool_removed_by_admin" as const,
@@ -235,6 +245,7 @@ export const adminRemoveTool = adminMutation({
       deletedAt: Date.now(),
       removedByAdminId: ctx.user._id,
     });
+    await dropPhoto(ctx, tool);
     // The event without a loan is the owner's notice (KTD12).
     await recordEvent(ctx, {
       neighborhoodId: ctx.neighborhoodId,
