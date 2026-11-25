@@ -1294,3 +1294,111 @@ dialog.sheet::backdrop {
     border-radius: 20px;
   }
 }
+
+/* Settings page */
+.settings {
+  max-width: 640px;
+}
+.settings-sec {
+  display: grid;
+  gap: 12px;
+}
+fieldset.settings-sec {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.settings-head {
+  display: grid;
+  gap: 4px;
+}
+.settings-test {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.settings-sec h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.opt {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  cursor: pointer;
+}
+.opt:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 45%, var(--bg));
+}
+.opt input {
+  margin: 3px 0 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  flex: none;
+}
+.opt .t {
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
+}
+.opt .t b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.opt .t span {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 14px;
+}
+.saved .t {
+  flex: 1;
+  display: grid;
+}
+.saved .t span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.saved .actions {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+  padding-left: 22px;
+}
+.stat-line {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+}
+.stat-line.ok {
+  color: var(--accent);
+}
+.stat-line.bad {
+  color: var(--danger);
+}
+.stat-line.muted {
+  color: var(--muted);
+}
+.saved .i.accent {
+  color: var(--accent);
+}
+.btn-quiet.danger {
+  color: var(--danger);
+}

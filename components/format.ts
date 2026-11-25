@@ -47,6 +47,15 @@ export function formatDate(ms: number): string {
   }).format(ms);
 }
 
+/** "just now", "5 min ago", "3 h ago", then the day ("Tue 2 Mar"). */
+export function timeAgo(ms: number, now = Date.now()): string {
+  const minutes = Math.floor((now - ms) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`;
+  return formatStampDay(ms);
+}
+
 /** "Tue 2 Mar" for a timestamp, in the browser's time zone. */
 export function formatStampDay(ms: number): string {
   return new Intl.DateTimeFormat("en-GB", {

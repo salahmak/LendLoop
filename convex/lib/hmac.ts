@@ -27,12 +27,14 @@ function importKey(secret: string, usage: "sign" | "verify") {
   );
 }
 
+export const toHex = (bytes: Uint8Array) =>
+  [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+
 /** The `v1=<hex>` signature header value. */
 export async function sign(secret: string, parts: SignedParts): Promise<string> {
   const key = await importKey(secret, "sign");
   const mac = await crypto.subtle.sign("HMAC", key, encoder.encode(signingString(parts)));
-  const hex = [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
-  return `v1=${hex}`;
+  return `v1=${toHex(new Uint8Array(mac))}`;
 }
 
 /**

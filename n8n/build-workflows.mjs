@@ -182,6 +182,8 @@ const messages = {
     \`Please return the \${tool} to \${other} as soon as you can.\`],
   tool_deleted: [\`The \${tool} is no longer listed\`,
     "The owner removed it, so your request was declined."],
+  test_notification: ["Test notification from LendLoop",
+    "If you can read this, LendLoop can reach you here."],
   tool_removed_by_admin: d.start
     ? [\`The \${tool} was removed by an admin\`, \`Your loan for \${dates} is cancelled.\`]
     : [\`Your \${tool} listing was removed by an admin\`, "It no longer appears on LendLoop."],

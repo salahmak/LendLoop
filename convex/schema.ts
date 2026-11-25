@@ -131,7 +131,8 @@ export default defineSchema({
     subjectUserId: v.optional(v.id("users")),
   })
     .index("by_neighborhood", ["neighborhoodId"])
-    .index("by_loan", ["loanId"]),
+    .index("by_loan", ["loanId"])
+    .index("by_subject_type", ["subjectUserId", "type"]),
 
   /** One row per (event, recipient); status only moves forward (KTD7). */
   deliveries: defineTable({
@@ -176,7 +177,9 @@ export default defineSchema({
     attempt: v.number(),
     expiresAt: v.number(),
     usedAt: v.optional(v.number()),
-  }).index("by_hash", ["hash"]),
+  })
+    .index("by_hash", ["hash"])
+    .index("by_expires", ["expiresAt"]),
 
   /** n8n error-workflow reports, one per execution (KTD11). */
   workflowFailures: defineTable({

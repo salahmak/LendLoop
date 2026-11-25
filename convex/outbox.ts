@@ -116,11 +116,20 @@ async function resend(ctx: MutationCtx, d: Doc<"deliveries">) {
   await enqueueDelivery(ctx, d._id, attempt);
 }
 
-/** Re-sends stale deliveries, or gives up after the last attempt (KTD7). */
+/**
+ * Re-sends stale deliveries, or gives up after the last attempt (KTD7).
+ * Also drops expired Discord tickets, used or not.
+ */
 export const sweepStale = internalMutation({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
+    const expired = await ctx.db
+      .query("discordTickets")
+      .withIndex("by_expires", (q) => q.lt("expiresAt", now))
+      .take(500);
+    for (const ticket of expired) await ctx.db.delete(ticket._id);
+
     const dispatched = await ctx.db
       .query("deliveries")
       .withIndex("by_status", (q) => q.eq("status", "dispatched"))

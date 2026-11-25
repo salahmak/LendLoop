@@ -142,7 +142,12 @@ describe("the relay (R18, R19, R20)", () => {
     const calls = stubN8n();
     await request();
     await t.run((ctx) =>
-      ctx.db.insert("notificationSettings", { userId: samId, channel: "discord", updatedAt: 0 }),
+      ctx.db.insert("notificationSettings", {
+        userId: samId,
+        channel: "discord",
+        discordUrl: { v: 1, iv: "unused", ct: "unused" },
+        updatedAt: 0,
+      }),
     );
     await drain();
     expect(JSON.parse(calls[0].body).recipient).toEqual({ firstName: "Sam", channel: "discord" });

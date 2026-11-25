@@ -5,10 +5,12 @@
  */
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
-import { channelFor, LEASE_MS, loadSendContext } from "./lib/delivery";
+import type { MutationCtx } from "./_generated/server";
+import { channelFor, LEASE_MS, loadSendContext, type SendContext } from "./lib/delivery";
 import { cleanMessage } from "./lib/errors";
 import { isOverdue } from "./lib/loanRules";
 import { buildAdapterInput, type AdapterInput } from "./lib/payload";
+import { TICKET_TTL_MS, ticketHash } from "./lib/tickets";
 import { vErrorCode } from "./schema";
 
 export type ClaimResult =
@@ -21,8 +23,7 @@ export type ClaimResult =
         | "already_claimed"
         | "finished"
         | "not_overdue"
-        | "wrong_date"
-        | "channel_unavailable";
+        | "wrong_date";
     };
 
 const refused = (reason: Extract<ClaimResult, { granted: false }>["reason"]): ClaimResult => ({
@@ -31,14 +32,31 @@ const refused = (reason: Extract<ClaimResult, { granted: false }>["reason"]): Cl
 });
 
 /**
+ * A granted claim's adapter input. Email gets the address; Discord gets the
+ * single-use ticket (minted by the HTTP action), never the URL (KTD10).
+ */
+async function grant(ctx: MutationCtx, send: SendContext, ticket: string): Promise<ClaimResult> {
+  if (send.channel === "email") {
+    return { granted: true, input: buildAdapterInput(send, { email: send.recipient.email }) };
+  }
+  await ctx.db.insert("discordTickets", {
+    hash: await ticketHash(ticket),
+    deliveryId: send.delivery._id,
+    attempt: send.delivery.attempt,
+    expiresAt: Date.now() + TICKET_TTL_MS,
+  });
+  return { granted: true, input: buildAdapterInput(send, { ticket }) };
+}
+
+/**
  * Grants the dispatcher one claim per (delivery, attempt), with a 2-minute
  * lease. An expired lease never re-grants the same attempt; recovery is a
  * new attempt from the stale sweep (KTD7). The claim can arrive before the
  * relay's onComplete, so a pending delivery may be claimed too.
  */
 export const claimDelivery = internalMutation({
-  args: { deliveryId: v.id("deliveries"), attempt: v.number() },
-  handler: async (ctx, { deliveryId, attempt }): Promise<ClaimResult> => {
+  args: { deliveryId: v.id("deliveries"), attempt: v.number(), ticket: v.string() },
+  handler: async (ctx, { deliveryId, attempt, ticket }): Promise<ClaimResult> => {
     const delivery = await ctx.db.get(deliveryId);
     if (!delivery) return refused("not_found");
     if (delivery.attempt !== attempt) return refused("stale_attempt");
@@ -48,8 +66,6 @@ export const claimDelivery = internalMutation({
     }
     const send = await loadSendContext(ctx, delivery);
     if (!send) return refused("not_found");
-    // Discord destinations arrive with the ticket flow (U10).
-    if (send.channel !== "email") return refused("channel_unavailable");
 
     const now = Date.now();
     await ctx.db.patch(deliveryId, {
@@ -60,7 +76,7 @@ export const claimDelivery = internalMutation({
       channel: send.channel,
       updatedAt: now,
     });
-    return { granted: true, input: buildAdapterInput(send, { email: send.recipient.email }) };
+    return grant(ctx, send, ticket);
   },
 });
 
@@ -92,8 +108,8 @@ export const overdueLoans = internalQuery({
  * the normal relay.
  */
 export const claimReminder = internalMutation({
-  args: { loanId: v.id("loans"), date: v.string(), today: v.string() },
-  handler: async (ctx, { loanId, date, today }): Promise<ClaimResult> => {
+  args: { loanId: v.id("loans"), date: v.string(), today: v.string(), ticket: v.string() },
+  handler: async (ctx, { loanId, date, today, ticket }): Promise<ClaimResult> => {
     if (date !== today) return refused("wrong_date");
     const loan = await ctx.db.get(loanId);
     if (!loan || !isOverdue(loan, today)) return refused("not_overdue");
@@ -103,7 +119,6 @@ export const claimReminder = internalMutation({
       .unique();
     if (existing) return refused("already_claimed");
     const channel = await channelFor(ctx, loan.borrowerId);
-    if (channel !== "email") return refused("channel_unavailable");
 
     const now = Date.now();
     const eventId = await ctx.db.insert("events", {
@@ -129,7 +144,7 @@ export const claimReminder = internalMutation({
     const delivery = await ctx.db.get(deliveryId);
     const send = delivery && (await loadSendContext(ctx, delivery));
     if (!send) throw new Error("A delivery inserted in this transaction is missing");
-    return { granted: true, input: buildAdapterInput(send, { email: send.recipient.email }) };
+    return grant(ctx, send, ticket);
   },
 });
 

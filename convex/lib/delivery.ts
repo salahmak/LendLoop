@@ -22,13 +22,20 @@ export const deliveryPool = new Workpool(components.deliveryPool, {
   defaultRetryBehavior: { maxAttempts: 6, initialBackoffMs: 30_000, base: 2 },
 });
 
-/** The member's chosen channel; email until they pick another (R22). */
-export async function channelFor(ctx: QueryCtx, userId: Id<"users">): Promise<Channel> {
-  const settings = await ctx.db
+export function getNotificationSettings(ctx: QueryCtx, userId: Id<"users">) {
+  return ctx.db
     .query("notificationSettings")
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .unique();
-  return settings?.channel ?? "email";
+}
+
+/** Discord only with a stored webhook; email until the member picks another (R22). */
+export function effectiveChannel(settings: Doc<"notificationSettings"> | null): Channel {
+  return settings?.channel === "discord" && settings.discordUrl ? "discord" : "email";
+}
+
+export async function channelFor(ctx: QueryCtx, userId: Id<"users">): Promise<Channel> {
+  return effectiveChannel(await getNotificationSettings(ctx, userId));
 }
 
 /** Queues the relay for one attempt of a delivery. */

@@ -8,7 +8,9 @@ import { httpRouter } from "convex/server";
 import { internal } from "./_generated/api";
 import { httpAction, type ActionCtx } from "./_generated/server";
 import { today } from "./lib/dates";
+import { open } from "./lib/envelope";
 import { SIGNATURE_HEADER, TIMESTAMP_HEADER, verify } from "./lib/hmac";
+import { newTicket, ticketHash } from "./lib/tickets";
 
 const http = httpRouter();
 
@@ -55,7 +57,8 @@ function signedRoute(
       if (raw === null) return json({ error: "unauthorized" }, 401);
       try {
         const body = raw ? JSON.parse(raw) : {};
-        return json(await handler(ctx, body as never));
+        const result = await handler(ctx, body as never);
+        return result instanceof Response ? result : json(result);
       } catch (error) {
         // Malformed JSON or arguments the internal validators reject.
         console.error(`${method} ${path} failed`, error);
@@ -65,8 +68,10 @@ function signedRoute(
   });
 }
 
-signedRoute("POST", "/n8n/deliveries/claim", (ctx, body) =>
-  ctx.runMutation(internal.n8n.claimDelivery, body),
+// Claims get a fresh ticket candidate; it is stored (hashed) only if the
+// claim is granted to a Discord recipient.
+signedRoute("POST", "/n8n/deliveries/claim", (ctx, body: object) =>
+  ctx.runMutation(internal.n8n.claimDelivery, { ...body, ticket: newTicket() } as never),
 );
 
 // Wrapped in an object: n8n's HTTP node only parses JSON objects and arrays.
@@ -80,8 +85,22 @@ signedRoute("GET", "/n8n/overdue-loans", (ctx) =>
 
 signedRoute("POST", "/n8n/reminders/claim", (ctx, body: object) =>
   // The server's date wins over anything in the body.
-  ctx.runMutation(internal.n8n.claimReminder, { ...body, today: today() } as never),
+  ctx.runMutation(internal.n8n.claimReminder, {
+    ...body,
+    today: today(),
+    ticket: newTicket(),
+  } as never),
 );
+
+// The Discord adapter trades its ticket for the webhook URL, once (KTD10).
+signedRoute("POST", "/n8n/discord/redeem", async (ctx, body: { ticket?: unknown }) => {
+  if (typeof body.ticket !== "string") return json({ error: "bad_request" }, 400);
+  const sealed = await ctx.runMutation(internal.discordTickets.redeem, {
+    hash: await ticketHash(body.ticket),
+  });
+  if (!sealed) return json({ error: "not_found" }, 404);
+  return { url: await open(sealed.envelope, sealed.ownerId) };
+});
 
 signedRoute("POST", "/n8n/failures", (ctx, body) =>
   ctx.runMutation(internal.n8n.recordFailure, body),

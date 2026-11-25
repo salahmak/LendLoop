@@ -3,14 +3,11 @@ import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { addDays, today } from "./lib/dates";
 import { LEASE_MS } from "./lib/delivery";
-import { sign, SIGNATURE_HEADER, TIMESTAMP_HEADER } from "./lib/hmac";
-import { claims, newTest } from "./testing.helpers";
-
-const SECRET = "n8n-to-convex-test-secret";
+import { callSigned as call, claims, N8N_SECRET, newTest } from "./testing.helpers";
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubEnv("N8N_TO_CONVEX_SECRET", SECRET);
+  vi.stubEnv("N8N_TO_CONVEX_SECRET", N8N_SECRET);
   vi.stubEnv("N8N_WEBHOOK_URL", "http://n8n.test/webhook/lendloop-events");
   vi.stubEnv("CONVEX_TO_N8N_SECRET", "unused");
   vi.stubGlobal(
@@ -25,25 +22,6 @@ afterEach(() => {
 });
 
 type T = ReturnType<typeof newTest>;
-
-/** Calls an /n8n/* route the way n8n does, signed with the given secret. */
-async function call(
-  t: T,
-  method: "GET" | "POST",
-  path: string,
-  data?: unknown,
-  opts: { secret?: string; timestamp?: number; tamper?: boolean } = {},
-) {
-  const body = data === undefined ? "" : JSON.stringify(data);
-  const timestamp = String(opts.timestamp ?? Math.floor(Date.now() / 1000));
-  const signature = await sign(opts.secret ?? SECRET, { timestamp, method, path, body });
-  const response = await t.fetch(path, {
-    method,
-    headers: { [SIGNATURE_HEADER]: signature, [TIMESTAMP_HEADER]: timestamp },
-    body: method === "GET" ? undefined : opts.tamper ? body.replace("1", "2") : body,
-  });
-  return { status: response.status, json: await response.json() };
-}
 
 /** Sam lends a drill; Ana asks for it, which creates one delivery to Sam. */
 async function setup() {

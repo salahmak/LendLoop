@@ -56,6 +56,11 @@ export function IconSprite() {
         <rect x="4" y="5" width="16" height="15" rx="2" />
         <path d="M4 10h16M8 3v4M16 3v4" />
       </symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24">
+        <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+        <circle cx="15" cy="7" r="2" />
+        <circle cx="9" cy="17" r="2" />
+      </symbol>
       <symbol id="i-edit" viewBox="0 0 24 24">
         <path d="M4 20h4L19 9l-4-4L4 16z" />
         <path d="m13.5 6.5 4 4" />
@@ -110,7 +115,8 @@ export type IconName =
   | "hand"
   | "trash"
   | "cal"
-  | "edit";
+  | "edit"
+  | "sliders";
 
 export function Icon({ name, className = "" }: { name: IconName; className?: string }) {
   return (

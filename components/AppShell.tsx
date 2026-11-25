@@ -18,6 +18,7 @@ const NAV: { href: string; label: string; icon: IconName; match: (path: string) 
     icon: "swap",
     match: (p) => p.startsWith("/my") || p.startsWith("/loans"),
   },
+  { href: "/settings", label: "Settings", icon: "sliders", match: (p) => p === "/settings" },
 ];
 
 const MemberContext = createContext<Me | null>(null);
