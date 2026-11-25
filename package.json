@@ -7,11 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "init-secrets": "node scripts/init-secrets.mts",
-    "n8n:build": "node n8n/build-workflows.mjs"
+    "n8n:build": "node n8n/build-workflows.mjs",
+    "check:workflows": "node scripts/check-workflows.mts",
+    "e2e:smoke": "node scripts/e2e-smoke.mts"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.10.9",

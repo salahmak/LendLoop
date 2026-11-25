@@ -1,0 +1,40 @@
+# Guards every push: types, lint (including the access-layer rule), tests,
+# and secrets. The end-to-end smoke needs the docker stack, so it stays local
+# (`npm run e2e:smoke`).
+name: CI
+
+on: push
+
+# A newer push to the same branch makes the older run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # gitleaks scans the whole history
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - name: No secrets in n8n workflow JSON
+        run: npm run check:workflows
+
+      - name: No secrets in the repository
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -206,7 +206,11 @@ npm run typecheck
 npm run lint
 npm run n8n:build     # regenerate n8n/workflows/*.json after editing n8n/build-workflows.mjs
 docker compose run --rm --no-deps n8n-init   # re-import workflows into a running n8n
+npm run check:workflows   # fail if workflow JSON holds a secret, webhook URL or credential data
+npm run e2e:smoke     # against the running stack: event -> outbox -> n8n -> Mailpit -> "sent"
 ```
+
+CI (`.github/workflows/ci.yml`) runs typecheck, lint, tests, `check:workflows` and a gitleaks scan of the history on every push. The smoke test needs the docker stack, so it runs locally; it needs `.env.local` from `scripts/write-env-local.sh`.
 
 To run Next.js on the host against the compose backend: `scripts/write-env-local.sh` writes `.env.local` (Convex URL and admin key), then run `npx convex dev --once` to push function changes and `npm run dev -- -p 3001` for the app.
 

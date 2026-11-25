@@ -35,6 +35,7 @@ import type * as n8n from "../n8n.js";
 import type * as outbox from "../outbox.js";
 import type * as seed from "../seed.js";
 import type * as settings from "../settings.js";
+import type * as smoke from "../smoke.js";
 import type * as tools from "../tools.js";
 import type * as users from "../users.js";
 
@@ -72,6 +73,7 @@ declare const fullApi: ApiFromModules<{
   outbox: typeof outbox;
   seed: typeof seed;
   settings: typeof settings;
+  smoke: typeof smoke;
   tools: typeof tools;
   users: typeof users;
 }>;
