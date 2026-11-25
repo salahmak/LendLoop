@@ -5,8 +5,9 @@
  */
 import { Workpool } from "@convex-dev/workpool";
 import { components, internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { loadEventSubjects } from "./events";
 import type { Channel } from "./payload";
 
 /** Stale re-sends (KTD7) stop after this many attempts; separate from workpool retries. */
@@ -43,3 +44,27 @@ export async function enqueueDelivery(
     { onComplete: internal.outbox.relayComplete, context: { deliveryId, attempt } },
   );
 }
+
+/**
+ * Everything needed to message one recipient, read fresh at send time (R20):
+ * the event, the recipient and their channel now, the loan and tool, and the
+ * other party's first name. Null when the event or recipient is gone.
+ */
+export async function loadSendContext(ctx: QueryCtx, delivery: Doc<"deliveries">) {
+  const [event, recipient, channel] = await Promise.all([
+    ctx.db.get(delivery.eventId),
+    ctx.db.get(delivery.recipientId),
+    channelFor(ctx, delivery.recipientId),
+  ]);
+  if (!event || !recipient) return null;
+  const { loan, tool } = await loadEventSubjects(ctx, event);
+  const counterpartId = loan
+    ? loan.borrowerId === recipient._id
+      ? loan.lenderId
+      : loan.borrowerId
+    : null;
+  const counterpart = counterpartId ? await ctx.db.get(counterpartId) : null;
+  return { delivery, event, recipient, channel, loan, tool, counterpart };
+}
+
+export type SendContext = NonNullable<Awaited<ReturnType<typeof loadSendContext>>>;

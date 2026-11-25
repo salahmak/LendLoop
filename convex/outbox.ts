@@ -9,9 +9,8 @@ import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
 import { adminMutation } from "./lib/access";
-import { channelFor, enqueueDelivery, LEASE_MS, MAX_DELIVERY_ATTEMPTS } from "./lib/delivery";
+import { enqueueDelivery, LEASE_MS, loadSendContext, MAX_DELIVERY_ATTEMPTS } from "./lib/delivery";
 import { appError, cleanMessage } from "./lib/errors";
-import { loadEventSubjects } from "./lib/events";
 import { buildPayload, type OutboundPayload } from "./lib/payload";
 import { n8nTransport } from "./lib/transport";
 import { vErrorCode } from "./schema";
@@ -27,22 +26,11 @@ export const prepareSend = internalMutation({
   handler: async (ctx, { deliveryId, attempt }): Promise<OutboundPayload | null> => {
     const delivery = await ctx.db.get(deliveryId);
     if (!delivery || delivery.status !== "pending" || delivery.attempt !== attempt) return null;
-    const [event, recipient, channel] = await Promise.all([
-      ctx.db.get(delivery.eventId),
-      ctx.db.get(delivery.recipientId),
-      channelFor(ctx, delivery.recipientId),
-    ]);
-    if (!event || !recipient) return null;
-    if (channel !== delivery.channel) await ctx.db.patch(deliveryId, { channel });
-
-    const { loan, tool } = await loadEventSubjects(ctx, event);
-    const counterpartId = loan
-      ? loan.borrowerId === recipient._id
-        ? loan.lenderId
-        : loan.borrowerId
-      : null;
-    const counterpart = counterpartId ? await ctx.db.get(counterpartId) : null;
-    return buildPayload({ delivery, event, recipient, channel, tool, loan, counterpart });
+    const send = await loadSendContext(ctx, delivery);
+    if (!send) return null;
+    if (send.channel !== delivery.channel)
+      await ctx.db.patch(deliveryId, { channel: send.channel });
+    return buildPayload(send);
   },
 });
 

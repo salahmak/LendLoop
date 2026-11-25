@@ -3,9 +3,9 @@
  * data, so it carries only what the channel needs: never a Discord URL, never
  * a handover note, and an email address only when the channel is email.
  */
-import type { Doc } from "../_generated/dataModel";
 import type { Infer } from "convex/values";
 import type { vChannel } from "../schema";
+import type { SendContext } from "./delivery";
 import type { EventType } from "./events";
 import type { LoanStatus } from "./loanRules";
 
@@ -20,15 +20,7 @@ export type OutboundPayload = {
   loan?: { start: string; end: string; status: LoanStatus; counterpartFirstName: string };
 };
 
-export function buildPayload(input: {
-  delivery: Doc<"deliveries">;
-  event: Doc<"events">;
-  recipient: Doc<"users">;
-  channel: Channel;
-  tool: Doc<"tools"> | null;
-  loan: Doc<"loans"> | null;
-  counterpart: Doc<"users"> | null;
-}): OutboundPayload {
+export function buildPayload(input: SendContext): OutboundPayload {
   const { delivery, event, recipient, channel, tool, loan, counterpart } = input;
   return {
     deliveryId: delivery._id,
@@ -50,5 +42,47 @@ export function buildPayload(input: {
           },
         }
       : {}),
+  };
+}
+
+/**
+ * What a channel adapter in n8n receives from a granted claim (KTD14). The
+ * destination is the only place a channel address appears.
+ */
+export type AdapterInput = {
+  deliveryId: string;
+  attempt: number;
+  template: EventType;
+  recipient: { firstName: string };
+  destination: { email: string } | { ticket: string };
+  data: {
+    eventAt: number;
+    toolName?: string;
+    start?: string;
+    end?: string;
+    status?: LoanStatus;
+    counterpartFirstName?: string;
+  };
+};
+
+export function buildAdapterInput(
+  send: SendContext,
+  destination: AdapterInput["destination"],
+): AdapterInput {
+  const { delivery, event, recipient, loan, tool, counterpart } = send;
+  return {
+    deliveryId: delivery._id,
+    attempt: delivery.attempt,
+    template: event.type,
+    recipient: { firstName: recipient.firstName },
+    destination,
+    data: {
+      eventAt: event._creationTime,
+      toolName: tool?.name,
+      start: loan?.start,
+      end: loan?.end,
+      status: loan?.status,
+      counterpartFirstName: counterpart?.firstName,
+    },
   };
 }

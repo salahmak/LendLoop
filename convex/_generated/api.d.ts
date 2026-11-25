@@ -10,6 +10,7 @@
 
 import type * as admin from "../admin.js";
 import type * as crons from "../crons.js";
+import type * as http from "../http.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_categories from "../lib/categories.js";
 import type * as lib_dates from "../lib/dates.js";
@@ -25,6 +26,7 @@ import type * as lib_recipients from "../lib/recipients.js";
 import type * as lib_tools from "../lib/tools.js";
 import type * as lib_transport from "../lib/transport.js";
 import type * as loans from "../loans.js";
+import type * as n8n from "../n8n.js";
 import type * as outbox from "../outbox.js";
 import type * as seed from "../seed.js";
 import type * as tools from "../tools.js";
@@ -39,6 +41,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   admin: typeof admin;
   crons: typeof crons;
+  http: typeof http;
   "lib/access": typeof lib_access;
   "lib/categories": typeof lib_categories;
   "lib/dates": typeof lib_dates;
@@ -54,6 +57,7 @@ declare const fullApi: ApiFromModules<{
   "lib/tools": typeof lib_tools;
   "lib/transport": typeof lib_transport;
   loans: typeof loans;
+  n8n: typeof n8n;
   outbox: typeof outbox;
   seed: typeof seed;
   tools: typeof tools;
