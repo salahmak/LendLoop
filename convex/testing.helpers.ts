@@ -23,3 +23,13 @@ export function claims(name: string, overrides: Partial<Claims> = {}): Claims {
     ...overrides,
   };
 }
+
+/** The `appError` code a call rejects with, or undefined when it succeeds. */
+export async function errorCode(p: Promise<unknown>): Promise<string | undefined> {
+  try {
+    await p;
+  } catch (e) {
+    return (e as { data?: { code?: string } }).data?.code;
+  }
+  return undefined;
+}

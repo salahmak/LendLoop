@@ -16,6 +16,7 @@ import type * as lib_errors from "../lib/errors.js";
 import type * as lib_events from "../lib/events.js";
 import type * as lib_neighborhoods from "../lib/neighborhoods.js";
 import type * as seed from "../seed.js";
+import type * as tools from "../tools.js";
 import type * as users from "../users.js";
 
 import type {
@@ -33,6 +34,7 @@ declare const fullApi: ApiFromModules<{
   "lib/events": typeof lib_events;
   "lib/neighborhoods": typeof lib_neighborhoods;
   seed: typeof seed;
+  tools: typeof tools;
   users: typeof users;
 }>;
 

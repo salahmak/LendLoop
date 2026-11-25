@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
-import { claims, newTest } from "./testing.helpers";
+import { claims, errorCode, newTest } from "./testing.helpers";
 
 beforeEach(() => {
   vi.stubEnv("ADMIN_EMAILS", "priya@example.com");
@@ -8,15 +8,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
 });
-
-async function errorCode(p: Promise<unknown>): Promise<string | undefined> {
-  try {
-    await p;
-  } catch (e) {
-    return (e as { data?: { code?: string } }).data?.code;
-  }
-  return undefined;
-}
 
 describe("access layer (R3, KTD3)", () => {
   test("an unauthenticated call to a member function is rejected", async () => {
