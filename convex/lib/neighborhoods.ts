@@ -4,9 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 /** The one neighborhood this version runs (R4). See ADR on multiple neighborhoods. */
 export const DEFAULT_NEIGHBORHOOD = { name: "Maple Street", slug: "maple-street" };
 
-export async function getDefaultNeighborhood(
-  ctx: QueryCtx,
-): Promise<Doc<"neighborhoods"> | null> {
+export async function getDefaultNeighborhood(ctx: QueryCtx): Promise<Doc<"neighborhoods"> | null> {
   return await ctx.db
     .query("neighborhoods")
     .withIndex("by_default", (q) => q.eq("isDefault", true))

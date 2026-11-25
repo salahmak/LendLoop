@@ -9,16 +9,23 @@
  */
 
 import type * as admin from "../admin.js";
+import type * as crons from "../crons.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_categories from "../lib/categories.js";
 import type * as lib_dates from "../lib/dates.js";
+import type * as lib_delivery from "../lib/delivery.js";
 import type * as lib_errors from "../lib/errors.js";
 import type * as lib_events from "../lib/events.js";
+import type * as lib_hmac from "../lib/hmac.js";
 import type * as lib_loanRules from "../lib/loanRules.js";
 import type * as lib_loans from "../lib/loans.js";
 import type * as lib_neighborhoods from "../lib/neighborhoods.js";
+import type * as lib_payload from "../lib/payload.js";
+import type * as lib_recipients from "../lib/recipients.js";
 import type * as lib_tools from "../lib/tools.js";
+import type * as lib_transport from "../lib/transport.js";
 import type * as loans from "../loans.js";
+import type * as outbox from "../outbox.js";
 import type * as seed from "../seed.js";
 import type * as tools from "../tools.js";
 import type * as users from "../users.js";
@@ -31,16 +38,23 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   admin: typeof admin;
+  crons: typeof crons;
   "lib/access": typeof lib_access;
   "lib/categories": typeof lib_categories;
   "lib/dates": typeof lib_dates;
+  "lib/delivery": typeof lib_delivery;
   "lib/errors": typeof lib_errors;
   "lib/events": typeof lib_events;
+  "lib/hmac": typeof lib_hmac;
   "lib/loanRules": typeof lib_loanRules;
   "lib/loans": typeof lib_loans;
   "lib/neighborhoods": typeof lib_neighborhoods;
+  "lib/payload": typeof lib_payload;
+  "lib/recipients": typeof lib_recipients;
   "lib/tools": typeof lib_tools;
+  "lib/transport": typeof lib_transport;
   loans: typeof loans;
+  outbox: typeof outbox;
   seed: typeof seed;
   tools: typeof tools;
   users: typeof users;

@@ -1,10 +1,13 @@
 // Shared helpers for convex-test suites (two dots: never deployed).
+import workpool from "@convex-dev/workpool/test";
 import { convexTest } from "convex-test";
 import schema from "./schema";
 import { modules } from "./test.setup";
 
 export function newTest() {
-  return convexTest(schema, modules);
+  const t = convexTest(schema, modules);
+  workpool.register(t, "deliveryPool");
+  return t;
 }
 
 export type Claims = {
