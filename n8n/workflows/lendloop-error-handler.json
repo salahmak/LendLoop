@@ -1,0 +1,85 @@
+{
+  "id": "llErrorHandler01",
+  "name": "lendloop-error-handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Workflow failed",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "id": "19344df1-29c4-9420-56fa-c0855f8e0f87",
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Only a code, the workflow name and a short message leave n8n; Convex strips URLs.\nconst { execution = {}, workflow = {}, trigger = {} } = $input.first().json;\nconst error = execution.error ?? trigger.error ?? {};\nreturn [{\n  json: {\n    method: \"POST\",\n    path: \"/n8n/failures\",\n    body: {\n      workflowName: String(workflow.name ?? \"unknown\"),\n      executionId: String(execution.id ?? `trigger-${Date.now()}`),\n      code: \"WORKFLOW_FAILED\",\n      message: String(error.message ?? \"\").slice(0, 200),\n    },\n  },\n}];"
+      },
+      "name": "Failure report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "139f953f-f74d-55fa-85c0-338b67dcf117",
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "llConvexCall0001"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "name": "Report to Convex",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "id": "a9998560-0368-8cf2-960f-37d19eda19e2",
+      "position": [
+        440,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Workflow failed": {
+      "main": [
+        [
+          {
+            "node": "Failure report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failure report": {
+      "main": [
+        [
+          {
+            "node": "Report to Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

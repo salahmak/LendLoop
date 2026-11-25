@@ -1,0 +1,141 @@
+{
+  "id": "llAdapterEmail01",
+  "name": "adapter-email",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "name": "When called by another workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "id": "032e2cdb-302f-0c05-b303-2a4b5bd0edf5",
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Every interpolated value is escaped, so names and tool names stay plain text.\nconst escape = (s) =>\n  String(s).replace(/[&<>\"']/g, (c) => ({ \"&\": \"&amp;\", \"<\": \"&lt;\", \">\": \"&gt;\", '\"': \"&quot;\", \"'\": \"&#39;\" })[c]);\nconst { recipient, destination, message } = $input.first().json;\nconst greeting = `Hi ${recipient.firstName},`;\nreturn [{\n  json: {\n    to: destination.email,\n    subject: String(message.subject).replace(/[\\r\\n]+/g, \" \"),\n    text: [greeting, ...message.lines, \"LendLoop\"].join(\"\\n\\n\"),\n    html: [greeting, ...message.lines, \"LendLoop\"].map((l) => `<p>${escape(l)}</p>`).join(\"\\n\"),\n  },\n}];"
+      },
+      "name": "Render email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "250c2082-f670-bcd3-45d7-40f74e1215bb",
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "LendLoop <notifications@lendloop.local>",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "both",
+        "text": "={{ $json.text }}",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Send email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "credentials": {
+        "smtp": {
+          "id": "llSmtpMailpit001",
+          "name": "Mailpit SMTP"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput",
+      "id": "948d06cf-df71-cb3f-af2a-525a83c1da70",
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: { delivered: true } }];"
+      },
+      "name": "Delivered",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "01cc2a1c-d2bf-aa1a-cd31-ecbfa80448c1",
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Error codes must match vErrorCode in convex/schema.ts (KTD11).\n// An SMTP server that said no answers with a 4xx/5xx reply code; anything\n// else (DNS, refused or dropped connections, timeouts) means unreachable.\nconst error = String($input.first().json.error ?? \"\");\nconst rejected = /(^|s)[45]dd[s-]/.test(error);\nreturn [{ json: { delivered: false, errorCode: rejected ? \"CHANNEL_REJECTED\" : \"CHANNEL_UNREACHABLE\" } }];"
+      },
+      "name": "Not delivered",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "86ef709b-eeea-1986-ca8a-e8adfaa4041d",
+      "position": [
+        880,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "When called by another workflow": {
+      "main": [
+        [
+          {
+            "node": "Render email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render email": {
+      "main": [
+        [
+          {
+            "node": "Send email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send email": {
+      "main": [
+        [
+          {
+            "node": "Delivered",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not delivered",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "llErrorHandler01"
+  },
+  "pinData": {},
+  "tags": []
+}

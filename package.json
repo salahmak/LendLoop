@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "init-secrets": "node scripts/init-secrets.mts"
+    "init-secrets": "node scripts/init-secrets.mts",
+    "n8n:build": "node n8n/build-workflows.mjs"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.10.9",

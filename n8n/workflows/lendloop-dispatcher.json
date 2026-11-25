@@ -1,0 +1,401 @@
+{
+  "id": "llDispatcher0001",
+  "name": "lendloop-dispatcher",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-events",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "name": "Convex event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "webhookId": "4b7f6c1e-2d3a-4e8b-9f10-6a5b4c3d2e1f",
+      "id": "10194f9b-7366-1e53-4c4c-b962ecdc1a67",
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// The signature covers the exact bytes Convex sent, so verify the raw body.\nconst item = $input.first();\nconst raw = item.binary?.data\n  ? (await this.helpers.getBinaryDataBuffer(0, \"data\")).toString(\"utf8\")\n  : \"\";\nconst timestamp = String(item.json.headers[\"x-lendloop-timestamp\"] ?? \"\");\nreturn [{\n  json: {\n    raw,\n    timestamp,\n    signature: String(item.json.headers[\"x-lendloop-signature\"] ?? \"\"),\n    canonical: [timestamp, \"POST\", \"/webhook/lendloop-events\", raw].join(\".\"),\n  },\n}];"
+      },
+      "name": "Read raw request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "c2aae608-1514-d13c-1052-78acfcb14f2c",
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.canonical }}",
+        "dataPropertyName": "expected",
+        "encoding": "hex"
+      },
+      "name": "Expected signature",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "credentials": {
+        "crypto": {
+          "id": "llCryptoInbound1",
+          "name": "LendLoop signature from Convex"
+        }
+      },
+      "id": "f20e883c-3063-b7d9-96f1-1a461aac7208",
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Constant-time compare, and reject timestamps more than 5 minutes off.\nconst crypto = require(\"crypto\");\nconst { raw, timestamp, signature, expected } = $input.first().json;\nconst given = Buffer.from(signature);\nconst wanted = Buffer.from(\"v1=\" + expected);\nconst fresh = /^\\d+$/.test(timestamp) && Math.abs(Date.now() / 1000 - Number(timestamp)) <= 300;\nlet payload = null;\nif (fresh && given.length === wanted.length && crypto.timingSafeEqual(given, wanted)) {\n  try { payload = JSON.parse(raw); } catch { payload = null; }\n}\nreturn [{ json: { valid: payload !== null, payload } }];"
+      },
+      "name": "Check signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "446625e4-3b67-8e8c-6ce9-17c3497a5960",
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.valid ? 0 : 1 }}"
+      },
+      "name": "Valid?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "id": "3280f182-200c-c902-c090-16f9d0be3b7c",
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"error\":\"unauthorized\"}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "name": "Reject 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "id": "695a0289-71fc-a7b7-5ac3-76bad4cb34b9",
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "noData",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "name": "Accept 202",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "id": "2b805752-b583-2007-778a-a5f22c5b83f8",
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const { deliveryId, attempt } = $input.first().json.payload;\nreturn [{ json: { method: \"POST\", path: \"/n8n/deliveries/claim\", body: { deliveryId, attempt } } }];"
+      },
+      "name": "Claim request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "4fbc44e8-5682-2c79-70bf-bbafac561856",
+      "position": [
+        1540,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "llConvexCall0001"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "name": "Claim",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "id": "923c0d45-0582-15cd-693b-ce1a44f1f593",
+      "position": [
+        1760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Refused claims stop here: someone else has this attempt, or it is done.\nconst claim = $input.first().json;\nif (!claim.granted) return [];\nconst input = claim.input;\nconst d = input.data;\nconst day = (iso) =>\n  new Date(iso + \"T00:00:00Z\").toLocaleDateString(\"en-GB\", {\n    weekday: \"short\", day: \"numeric\", month: \"short\", timeZone: \"UTC\",\n  });\nconst tool = d.toolName ?? \"a tool\";\nconst other = d.counterpartFirstName ?? \"your neighbor\";\nconst dates = d.start ? `${day(d.start)} to ${day(d.end)}` : \"\";\nconst due = d.end ? day(d.end) : \"the end date\";\nconst messages = {\n  loan_requested: [`${other} wants to borrow your ${tool}`,\n    `${other} asked to borrow your ${tool} from ${dates}.`, \"Open LendLoop to approve or decline.\"],\n  loan_approved: [`${other} approved your request for the ${tool}`,\n    `You have the ${tool} booked from ${dates}.`],\n  loan_declined: [`Your request for the ${tool} was declined`,\n    `Your request for ${dates} was declined.`],\n  loan_auto_declined: [`Your request for the ${tool} was declined`,\n    `Someone else was approved for overlapping dates, so your request for ${dates} was declined.`],\n  loan_cancelled: [`A loan for the ${tool} was cancelled`,\n    `The loan for ${dates} is cancelled.`],\n  loan_picked_up: [`You picked up the ${tool}`,\n    `Please return it to ${other} by ${due}.`],\n  loan_returned: [`The ${tool} is back with ${other}`, \"Thanks for returning it.\"],\n  overdue_reminder: [`The ${tool} was due back ${due}`,\n    `Please return the ${tool} to ${other} as soon as you can.`],\n  tool_deleted: [`The ${tool} is no longer listed`,\n    \"The owner removed it, so your request was declined.\"],\n  tool_removed_by_admin: d.start\n    ? [`The ${tool} was removed by an admin`, `Your loan for ${dates} is cancelled.`]\n    : [`Your ${tool} listing was removed by an admin`, \"It no longer appears on LendLoop.\"],\n};\nconst [subject, ...lines] = messages[input.template] ?? [\"An update from LendLoop\", \"Open LendLoop to see what changed.\"];\nreturn [{ json: { ...input, message: { subject, lines } } }];"
+      },
+      "name": "Compose message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "3d9440dd-9da3-6a72-7891-8f91ba76b66b",
+      "position": [
+        1980,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.destination.email ? 0 : 1 }}"
+      },
+      "name": "Route by channel",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "id": "10a072bc-f5ea-ec3c-5876-2416f5f8ce40",
+      "position": [
+        2200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "llAdapterEmail01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "name": "Email adapter",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "id": "64173b64-99b6-017c-270b-8deb85907098",
+      "position": [
+        2420,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const { deliveryId, attempt } = $(\"Compose message\").first().json;\nconst { delivered, errorCode } = $input.first().json;\nreturn [{\n  json: { method: \"POST\", path: \"/n8n/deliveries/result\", body: { deliveryId, attempt, delivered, errorCode } },\n}];"
+      },
+      "name": "Result request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "994778e0-d32a-f5a9-f857-8aefa738a14f",
+      "position": [
+        2640,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "llConvexCall0001"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "name": "Write result",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "id": "377f0b46-8f5c-c61f-3b0d-894ae19835d6",
+      "position": [
+        2860,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Convex event": {
+      "main": [
+        [
+          {
+            "node": "Read raw request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read raw request": {
+      "main": [
+        [
+          {
+            "node": "Expected signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expected signature": {
+      "main": [
+        [
+          {
+            "node": "Check signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check signature": {
+      "main": [
+        [
+          {
+            "node": "Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid?": {
+      "main": [
+        [
+          {
+            "node": "Accept 202",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accept 202": {
+      "main": [
+        [
+          {
+            "node": "Claim request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim request": {
+      "main": [
+        [
+          {
+            "node": "Claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim": {
+      "main": [
+        [
+          {
+            "node": "Compose message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose message": {
+      "main": [
+        [
+          {
+            "node": "Route by channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by channel": {
+      "main": [
+        [
+          {
+            "node": "Email adapter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email adapter": {
+      "main": [
+        [
+          {
+            "node": "Result request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Result request": {
+      "main": [
+        [
+          {
+            "node": "Write result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "llErrorHandler01"
+  },
+  "pinData": {},
+  "tags": []
+}

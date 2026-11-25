@@ -141,10 +141,11 @@ describe("delivery claims and results (KTD9)", () => {
   test("a result sets sent once; a superseded result changes nothing", async () => {
     const { t, deliveryId } = await setup();
     const result = { deliveryId, attempt: 1, delivered: true };
-    expect((await call(t, "POST", "/n8n/deliveries/result", result)).json).toBe("updated");
-    expect((await call(t, "POST", "/n8n/deliveries/result", result)).json).toBe("unchanged");
+    const path = "/n8n/deliveries/result";
+    expect((await call(t, "POST", path, result)).json).toEqual({ outcome: "updated" });
+    expect((await call(t, "POST", path, result)).json).toEqual({ outcome: "unchanged" });
     const late = { deliveryId, attempt: 0, delivered: false, errorCode: "CHANNEL_REJECTED" };
-    expect((await call(t, "POST", "/n8n/deliveries/result", late)).json).toBe("superseded");
+    expect((await call(t, "POST", path, late)).json).toEqual({ outcome: "superseded" });
     expect((await t.run((ctx) => ctx.db.get(deliveryId)))!.status).toBe("sent");
   });
 });

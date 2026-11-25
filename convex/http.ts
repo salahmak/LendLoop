@@ -69,9 +69,10 @@ signedRoute("POST", "/n8n/deliveries/claim", (ctx, body) =>
   ctx.runMutation(internal.n8n.claimDelivery, body),
 );
 
-signedRoute("POST", "/n8n/deliveries/result", (ctx, body) =>
-  ctx.runMutation(internal.outbox.recordResult, body),
-);
+// Wrapped in an object: n8n's HTTP node only parses JSON objects and arrays.
+signedRoute("POST", "/n8n/deliveries/result", async (ctx, body) => ({
+  outcome: await ctx.runMutation(internal.outbox.recordResult, body),
+}));
 
 signedRoute("GET", "/n8n/overdue-loans", (ctx) =>
   ctx.runQuery(internal.n8n.overdueLoans, { today: today() }),

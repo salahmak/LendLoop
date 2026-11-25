@@ -109,7 +109,6 @@ services:
       EXECUTIONS_DATA_MAX_AGE: "168"
       GENERIC_TIMEZONE: ${APP_TIME_ZONE:-UTC}
       TZ: ${APP_TIME_ZONE:-UTC}
-      LENDLOOP_CONVEX_SITE_URL: http://convex-backend:3211
     volumes:
       - n8n-data:/home/node/.n8n
     depends_on:

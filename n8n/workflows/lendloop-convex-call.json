@@ -1,0 +1,131 @@
+{
+  "id": "llConvexCall0001",
+  "name": "lendloop-convex-call",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "name": "When called by another workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "id": "e3659455-5c2d-6a60-0af0-c74f611568cf",
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Convex verifies HMAC over \"<timestamp>.<METHOD>.<path>.<raw body>\".\nconst raw = $json.body === undefined ? \"\" : JSON.stringify($json.body);\nconst timestamp = String(Math.floor(Date.now() / 1000));\nreturn {\n  json: {\n    method: $json.method,\n    path: $json.path,\n    raw,\n    timestamp,\n    canonical: [timestamp, $json.method, $json.path, raw].join(\".\"),\n  },\n};"
+      },
+      "name": "Build signed string",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "613bb776-a2c4-8adc-1b65-16a5747a9e65",
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.canonical }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "name": "Sign",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "credentials": {
+        "crypto": {
+          "id": "llCryptoOutbnd01",
+          "name": "LendLoop signature to Convex"
+        }
+      },
+      "id": "6c2be19d-469d-0a0f-fb3f-9d716f9e9872",
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "=http://convex-backend:3211{{ $json.path }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "=v1={{ $json.signature }}"
+            },
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.raw }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "name": "Call Convex",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "36e6f0d2-ce68-390e-dab4-2709ca14a695",
+      "position": [
+        660,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "When called by another workflow": {
+      "main": [
+        [
+          {
+            "node": "Build signed string",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build signed string": {
+      "main": [
+        [
+          {
+            "node": "Sign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign": {
+      "main": [
+        [
+          {
+            "node": "Call Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}
