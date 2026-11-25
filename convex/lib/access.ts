@@ -9,7 +9,7 @@ import type { UserIdentity } from "convex/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query, type QueryCtx } from "../_generated/server";
 import { appError } from "./errors";
-import { getDefaultNeighborhood } from "./neighborhoods";
+import { getDefaultNeighborhood, getMembership } from "./neighborhoods";
 
 /** Lower-cased emails from ADMIN_EMAILS (comma-separated). */
 export function adminEmails(): Set<string> {
@@ -51,12 +51,7 @@ async function resolveMember(ctx: QueryCtx): Promise<MemberCtx> {
     .unique();
   const neighborhood = await getDefaultNeighborhood(ctx);
   if (!user || !neighborhood) throw appError("NOT_A_MEMBER");
-  const membership = await ctx.db
-    .query("memberships")
-    .withIndex("by_neighborhood_user", (q) =>
-      q.eq("neighborhoodId", neighborhood._id).eq("userId", user._id),
-    )
-    .unique();
+  const membership = await getMembership(ctx, neighborhood._id, user._id);
   if (!membership) throw appError("NOT_A_MEMBER");
   return { identity, user, membership, neighborhoodId: neighborhood._id };
 }

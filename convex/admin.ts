@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { adminMutation, adminQuery } from "./lib/access";
 import { appError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
+import { getMembership } from "./lib/neighborhoods";
 
 /** Every member of the admin's neighborhood, for the members page. */
 export const listMembers = adminQuery({
@@ -35,12 +36,7 @@ export const listMembers = adminQuery({
 export const setTrustedLender = adminMutation({
   args: { userId: v.id("users"), trusted: v.boolean() },
   handler: async (ctx, { userId, trusted }) => {
-    const membership = await ctx.db
-      .query("memberships")
-      .withIndex("by_neighborhood_user", (q) =>
-        q.eq("neighborhoodId", ctx.neighborhoodId).eq("userId", userId),
-      )
-      .unique();
+    const membership = await getMembership(ctx, ctx.neighborhoodId, userId);
     if (!membership) throw appError("NOT_FOUND");
     if (membership.trustedLender === trusted) return;
     await ctx.db.patch(membership._id, { trustedLender: trusted });
