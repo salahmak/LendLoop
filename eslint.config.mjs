@@ -5,6 +5,12 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // `const { note, ...rest } = view` is how we drop a field before returning it.
+  {
+    rules: {
+      "@typescript-eslint/no-unused-vars": ["warn", { ignoreRestSiblings: true }],
+    },
+  },
   // KTD3: public Convex functions must come from the access-layer wrappers.
   {
     files: ["convex/**/*.ts"],

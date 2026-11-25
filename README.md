@@ -77,13 +77,14 @@ Use a private window per person to stay signed in as two people at once.
 
 1. **Request.** As Ana, open **Browse**, pick one of Sam's tools, choose dates, and send the request. Mailpit shows "Ana wants to borrow your …" for Sam within a second or two.
 2. **Approve.** As Sam, open **Loans → Incoming** and approve. Ana gets an email. Any other request that overlaps those dates is declined automatically, and its borrower is told.
-3. **Pick up and return.** As Sam, open the loan and mark it picked up, then returned. Ana is notified each time.
+3. **Pick up and return.** As Sam, open the loan and mark it picked up, then returned. Ana is notified each time. The loan's **Activity** feed lists each step and each message, with whether it was sent.
 4. **Overdue reminder.** The seeded overdue loan belongs to Ana. The reminder workflow runs daily at 09:00 (`APP_TIME_ZONE`). To run it now, either open `lendloop-overdue-daily` in n8n and click **Execute workflow**, or:
    ```bash
    docker compose exec -e N8N_RUNNERS_BROKER_PORT=5681 n8n n8n execute --id=llOverdueDaily01
    ```
    Ana gets one reminder. Running it again the same day sends nothing new.
-5. **A failed delivery.** Stop Mailpit (`docker compose stop mailpit`) and cause any notification. After about 30 seconds of SMTP retries, the delivery is recorded as `failed` with `CHANNEL_UNREACHABLE` (visible in the Convex dashboard, `deliveries` table). Start Mailpit again.
+5. **A failed delivery and a retry.** Stop Mailpit (`docker compose stop mailpit`) and cause any notification. After about 30 seconds of SMTP retries, the delivery is recorded as `failed` with `CHANNEL_UNREACHABLE`. As Priya, open **Admin → Failed**: the message is listed with who it was for, the channel, and the code. Start Mailpit again (`docker compose start mailpit`) and press **Retry**: the email arrives and the row leaves the list.
+6. **Admin pages.** Priya also sees **All loans**, an **Audit log** (role grants, trusted lender changes, removed listings), and **Members**, where a switch marks someone as a trusted lender. Other members get no Admin tab, and the pages refuse them.
 
 The public landing page at http://127.0.0.1:3000 (signed out) shows available tools without owner names.
 
@@ -167,9 +168,9 @@ sequenceDiagram
 1. **Transactional outbox.** The mutation that approves a loan also writes the event, one delivery row per recipient, and a queued relay job, all in one transaction. A notification can't be lost because the app crashed between "saved" and "sent", and nothing is sent for a change that rolled back. See [ADR 0002](docs/adr/0002-transactional-outbox.md).
 2. **Relay.** A [workpool](https://www.convex.dev/components/workpool) job posts a small signed payload to n8n, retrying with backoff if n8n is down.
 3. **Claim.** The n8n dispatcher checks the signature, answers 202, and asks Convex for the delivery. Convex grants each (delivery, attempt) exactly once, so a replayed or duplicated webhook sends nothing.
-4. **Deliver.** A shared `lendloop-deliver` sub-workflow composes a channel-neutral message, picks the adapter for the destination (email today), and reports `{ delivered, errorCode }` back to Convex.
+4. **Deliver.** A shared `lendloop-deliver` sub-workflow composes a channel-neutral message, picks the adapter for the destination (email or Discord), and reports `{ delivered, errorCode }` back to Convex.
 5. **Overdue reminders.** `lendloop-overdue-daily` asks Convex which loans are overdue today and claims one reminder per (loan, day). The claim is the dedupe, so reruns are harmless.
-6. **Failures are visible.** A failed send is stored on the delivery with a code (`CHANNEL_UNREACHABLE`, `CHANNEL_REJECTED`, `TIMEOUT`, …). A crashed workflow is reported by `lendloop-error-handler` into the `workflowFailures` table.
+6. **Failures are visible.** A failed send is stored on the delivery with a code (`CHANNEL_UNREACHABLE`, `CHANNEL_REJECTED`, `TIMEOUT`, …). A crashed workflow is reported by `lendloop-error-handler` into the `workflowFailures` table. Admins see both on **Admin → Failed**, and **Retry** sends a failed delivery again as a new attempt.
 
 **Status only moves forward:** `pending → dispatched → sent | failed`. A late or duplicate report never overwrites a newer one. If n8n accepted a delivery but never reported back, a cron sweeps it after its 2-minute lease and sends it again as a new attempt, up to 3, then marks it `TIMEOUT`.
 

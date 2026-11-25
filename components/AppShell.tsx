@@ -21,6 +21,14 @@ const NAV: { href: string; label: string; icon: IconName; match: (path: string) 
   { href: "/settings", label: "Settings", icon: "sliders", match: (p) => p === "/settings" },
 ];
 
+/** Only admins get the fifth tab. */
+const ADMIN_NAV: (typeof NAV)[number] = {
+  href: "/admin/failed",
+  label: "Admin",
+  icon: "shield",
+  match: (p) => p.startsWith("/admin"),
+};
+
 const MemberContext = createContext<Me | null>(null);
 
 /** The signed-in member. Only valid inside <AppShell>, which renders children once synced. */
@@ -46,6 +54,7 @@ type ShellProps = {
 export function AppShell({ title, backHref, actions, hasDock, children }: ShellProps) {
   const path = usePathname();
   const state = useMe();
+  const nav = state.status === "ready" && state.me.role === "admin" ? [...NAV, ADMIN_NAV] : NAV;
 
   return (
     <div className={`page${hasDock ? " has-dock" : ""}`}>
@@ -54,7 +63,7 @@ export function AppShell({ title, backHref, actions, hasDock, children }: ShellP
           LendLoop
         </Link>
         <nav aria-label="Main">
-          {NAV.map((item) => (
+          {nav.map((item) => (
             <Link
               key={item.href}
               href={item.href}
@@ -114,7 +123,7 @@ export function AppShell({ title, backHref, actions, hasDock, children }: ShellP
       {/* Detail screens swap the tab bar for their action dock (DESIGN.md, Layout). */}
       {!hasDock && (
         <nav className="tabbar" aria-label="Main">
-          {NAV.map((item) => (
+          {nav.map((item) => (
             <Link
               key={item.href}
               className="tab"

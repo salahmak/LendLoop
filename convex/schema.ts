@@ -118,6 +118,7 @@ export default defineSchema({
     .index("by_tool_status", ["toolId", "status"])
     .index("by_borrower", ["borrowerId"])
     .index("by_lender", ["lenderId"])
+    .index("by_neighborhood", ["neighborhoodId"])
     .index("by_neighborhood_status", ["neighborhoodId", "status"]),
 
   /** Immutable facts; IDs only, payloads are built at send time (KTD6). */
@@ -132,6 +133,7 @@ export default defineSchema({
   })
     .index("by_neighborhood", ["neighborhoodId"])
     .index("by_loan", ["loanId"])
+    .index("by_neighborhood_loan", ["neighborhoodId", "loanId"])
     .index("by_subject_type", ["subjectUserId", "type"]),
 
   /** One row per (event, recipient); status only moves forward (KTD7). */

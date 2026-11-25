@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState, type FormEvent } from "react";
 import { api } from "@/convex/_generated/api";
+import { CHANNEL_NAME } from "@/convex/lib/payload";
 import { AppShell, useMember } from "./AppShell";
 import { ErrorAlert, ListSkeleton } from "./bits";
 import { timeAgo } from "./format";
@@ -12,8 +13,6 @@ import { Icon } from "./Icon";
 import { useRun } from "./useRun";
 
 type TestDelivery = NonNullable<FunctionReturnType<typeof api.settings.latestTest>>;
-
-const CHANNEL_NAME = { email: "email", discord: "Discord" } as const;
 
 export function SettingsView() {
   return (

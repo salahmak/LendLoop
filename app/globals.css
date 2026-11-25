@@ -1402,3 +1402,142 @@ fieldset.settings-sec {
 .btn-quiet.danger {
   color: var(--danger);
 }
+
+/* Activity feed and admin pages */
+.feed,
+.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.feed {
+  display: grid;
+}
+.row.top {
+  align-items: flex-start;
+}
+.ev {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 12px;
+  padding: 10px 16px;
+}
+.ev .ic {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  color: var(--muted);
+}
+.ev .ic svg.i {
+  width: 16px;
+  height: 16px;
+}
+.ev .ic.ok {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.ev .ic.bad {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.ev .t {
+  display: grid;
+  gap: 1px;
+  font-size: 14px;
+  padding-top: 5px;
+}
+.ev .t span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.tabs-line {
+  display: flex;
+  gap: 4px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs-line a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+}
+.tabs-line a[aria-current="page"] {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+  font-weight: 600;
+}
+.tabs-line .n {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--danger);
+  color: var(--bg);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+}
+.fail {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: 10px;
+}
+.fail .top {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+}
+.fail .top .t {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.fail .top b {
+  font-weight: 600;
+}
+.fail .why {
+  display: flex;
+  gap: 8px;
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 500;
+}
+.fail .why svg.i {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  flex: none;
+}
+.fail .foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.code {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.admin-intro {
+  padding: 14px 16px 4px;
+}

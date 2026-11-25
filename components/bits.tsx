@@ -10,7 +10,13 @@ export type LoanView = FunctionReturnType<typeof api.loans.myRequests>[number];
 export type ToolView = FunctionReturnType<typeof api.tools.listTools>[number];
 
 /** Every loan status as words plus a tinted pill (The Status Has Words Rule). */
-export function LoanBadge({ loan, viewer }: { loan: LoanView; viewer: "lender" | "borrower" }) {
+export function LoanBadge({
+  loan,
+  viewer,
+}: {
+  loan: Pick<LoanView, "status" | "isOverdue" | "end" | "lenderFirstName">;
+  viewer: "lender" | "borrower";
+}) {
   switch (loan.status) {
     case "requested":
       return viewer === "lender" ? (

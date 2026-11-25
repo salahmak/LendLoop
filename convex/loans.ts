@@ -115,7 +115,7 @@ export const markReturned = loanAction("return");
  * A loan as its lender or borrower sees it. Only call this for one of the two
  * parties: it includes the handover note (R39).
  */
-async function partyLoanView(ctx: QueryCtx, loan: Doc<"loans">, day: string) {
+export async function partyLoanView(ctx: QueryCtx, loan: Doc<"loans">, day: string) {
   const [tool, lender, borrower] = await Promise.all([
     ctx.db.get(loan.toolId),
     ctx.db.get(loan.lenderId),

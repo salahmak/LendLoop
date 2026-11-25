@@ -8,6 +8,7 @@ import { useState, type ReactNode } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { BOOKED_STATUSES, isClosed, OPEN_STATUSES, type LoanAction } from "@/convex/lib/loanRules";
+import { ActivityFeed } from "./ActivityFeed";
 import { AppShell } from "./AppShell";
 import {
   AvailabilityStatus,
@@ -352,6 +353,7 @@ function LoanDetail({ loanId }: { loanId: Id<"loans"> }) {
           </div>
         )}
       </section>
+      <ActivityFeed loanId={loan._id} />
       <LoanActions loan={loan} />
     </>
   );

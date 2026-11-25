@@ -4,12 +4,16 @@
  * a handover note, and an email address only when the channel is email.
  */
 import type { Infer } from "convex/values";
-import type { vChannel } from "../schema";
+import type { vChannel, vErrorCode } from "../schema";
 import type { SendContext } from "./delivery";
 import type { EventType } from "./events";
 import type { LoanStatus } from "./loanRules";
 
 export type Channel = Infer<typeof vChannel>;
+export type DeliveryErrorCode = Infer<typeof vErrorCode>;
+
+/** How each channel is named in sentences: "by email", "by Discord". */
+export const CHANNEL_NAME: Record<Channel, string> = { email: "email", discord: "Discord" };
 
 export type OutboundPayload = {
   deliveryId: string;

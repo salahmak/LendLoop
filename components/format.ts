@@ -56,6 +56,13 @@ export function timeAgo(ms: number, now = Date.now()): string {
   return formatStampDay(ms);
 }
 
+const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+/** "Tue 2 Mar, 08:15" for a timestamp, in the browser's time zone. */
+export function formatStamp(ms: number): string {
+  return `${formatStampDay(ms)}, ${timeFormat.format(ms)}`;
+}
+
 /** "Tue 2 Mar" for a timestamp, in the browser's time zone. */
 export function formatStampDay(ms: number): string {
   return new Intl.DateTimeFormat("en-GB", {
