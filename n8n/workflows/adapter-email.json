@@ -77,7 +77,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Error codes must match vErrorCode in convex/schema.ts (KTD11).\n// An SMTP server that said no answers with a 4xx/5xx reply code; anything\n// else (DNS, refused or dropped connections, timeouts) means unreachable.\nconst error = String($input.first().json.error ?? \"\");\nconst rejected = /(^|s)[45]dd[s-]/.test(error);\nreturn [{ json: { delivered: false, errorCode: rejected ? \"CHANNEL_REJECTED\" : \"CHANNEL_UNREACHABLE\" } }];"
+        "jsCode": "// Error codes must match vErrorCode in convex/schema.ts (KTD11).\n// An SMTP server that said no answers with a 4xx/5xx reply code; anything\n// else (DNS, refused or dropped connections, timeouts) means unreachable.\nconst error = String($input.first().json.error ?? \"\");\nconst rejected = /(^|\\s)[45]\\d\\d[\\s-]/.test(error);\nreturn [{ json: { delivered: false, errorCode: rejected ? \"CHANNEL_REJECTED\" : \"CHANNEL_UNREACHABLE\" } }];"
       },
       "name": "Not delivered",
       "type": "n8n-nodes-base.code",

@@ -101,4 +101,10 @@ describe("loan activity (R33)", () => {
     const forPriya = await priya.query(api.activity.loanActivity, { loanId });
     expect(forPriya).toContainEqual(expect.objectContaining({ code: "CHANNEL_REJECTED" }));
   });
+
+  test("an admin removed from ADMIN_EMAILS loses access at once, before signing in again", async () => {
+    const { priya, loanId } = await setup();
+    vi.stubEnv("ADMIN_EMAILS", "");
+    expect(await priya.query(api.activity.loanActivity, { loanId })).toBeNull();
+  });
 });

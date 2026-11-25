@@ -23,7 +23,11 @@ describe("syncMe (R2, KTD4)", () => {
     expect(neighborhoods).toHaveLength(1);
     expect(neighborhoods[0].isDefault).toBe(true);
     expect(memberships).toEqual([
-      expect.objectContaining({ userId: users[0]._id, neighborhoodId: neighborhoods[0]._id, role: "user" }),
+      expect.objectContaining({
+        userId: users[0]._id,
+        neighborhoodId: neighborhoods[0]._id,
+        role: "user",
+      }),
     ]);
   });
 
@@ -44,7 +48,9 @@ describe("syncMe (R2, KTD4)", () => {
     const result = await t.withIdentity(claims("priya")).mutation(api.users.syncMe, {});
     expect(result.role).toBe("admin");
     const events = await t.run((ctx) => ctx.db.query("events").collect());
-    expect(events).toEqual([expect.objectContaining({ type: "role_granted", subjectUserId: result.userId })]);
+    expect(events).toEqual([
+      expect.objectContaining({ type: "role_granted", subjectUserId: result.userId }),
+    ]);
   });
 
   test("an allow-listed but unverified email stays user", async () => {
@@ -113,10 +119,11 @@ describe("seed and demo linking (KTD18, R41)", () => {
     expect(result.trustedLender).toBe(true);
   });
 
-  test("with demo mode off, the same sign-in creates a new user and links nothing", async () => {
+  test("with demo mode off, nothing is seeded and a sign-in links nothing", async () => {
     vi.stubEnv("DEMO_MODE", "false");
     const t = newTest();
-    await t.mutation(internal.seed.run, {});
+    expect(await t.mutation(internal.seed.run, {})).toBe("demo mode off");
+    expect(await t.run((ctx) => ctx.db.query("users").collect())).toEqual([]);
     const result = await t.withIdentity(samTest).mutation(api.users.syncMe, {});
     const user = await t.run((ctx) => ctx.db.get(result.userId));
     expect(user?.isSeed).toBeUndefined();

@@ -14,6 +14,8 @@ import type { Channel } from "./payload";
 export const MAX_DELIVERY_ATTEMPTS = 3;
 /** How long a dispatched or claimed delivery may wait for its result. */
 export const LEASE_MS = 2 * 60 * 1000;
+/** Wait before re-sending after the channel said it is unreachable (rate limit, outage). */
+export const UNREACHABLE_RETRY_MS = 30 * 1000;
 
 export const deliveryPool = new Workpool(components.deliveryPool, {
   maxParallelism: 5,
@@ -43,12 +45,13 @@ export async function enqueueDelivery(
   ctx: MutationCtx,
   deliveryId: Id<"deliveries">,
   attempt: number,
+  runAfter = 0,
 ): Promise<void> {
   await deliveryPool.enqueueAction(
     ctx,
     internal.outbox.relay,
     { deliveryId, attempt },
-    { onComplete: internal.outbox.relayComplete, context: { deliveryId, attempt } },
+    { onComplete: internal.outbox.relayComplete, context: { deliveryId, attempt }, runAfter },
   );
 }
 

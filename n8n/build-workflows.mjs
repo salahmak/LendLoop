@@ -390,7 +390,7 @@ return [{
 // An SMTP server that said no answers with a 4xx/5xx reply code; anything
 // else (DNS, refused or dropped connections, timeouts) means unreachable.
 const error = String($input.first().json.error ?? "");
-const rejected = /(^|\s)[45]\d\d[\s-]/.test(error);
+const rejected = /(^|\\s)[45]\\d\\d[\\s-]/.test(error);
 return [{ json: { delivered: false, errorCode: rejected ? "CHANNEL_REJECTED" : "CHANNEL_UNREACHABLE" } }];
 `,
     ),

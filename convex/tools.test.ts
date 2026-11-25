@@ -71,6 +71,7 @@ describe("public available tools (R1)", () => {
   });
 
   test("lists the seeded tools", async () => {
+    vi.stubEnv("DEMO_MODE", "true");
     const t = newTest();
     await t.mutation(internal.seed.run, {});
     // Eight seeded tools, one of them (the circular saw) picked up.

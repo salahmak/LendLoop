@@ -103,6 +103,7 @@ const SEED_TOOLS: SeedTool[] = [
 export const run = internalMutation({
   args: {},
   handler: async (ctx) => {
+    if (process.env.DEMO_MODE !== "true") return "demo mode off";
     const neighborhood = await getOrCreateDefaultNeighborhood(ctx);
     if (neighborhood.seededAt !== undefined) return "already seeded";
     const neighborhoodId = neighborhood._id;

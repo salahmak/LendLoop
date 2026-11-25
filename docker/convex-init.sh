@@ -12,6 +12,9 @@ for name in CLERK_JWT_ISSUER_DOMAIN APP_TIME_ZONE ADMIN_EMAILS DEMO_MODE \
   value="$(printenv "$name" || true)"
   if [ -n "$value" ]; then
     npx convex env set "$name" "$value" >/dev/null
+  else
+    # Convex keeps env across restarts, so a value cleared in .env must be removed.
+    npx convex env remove "$name" >/dev/null 2>&1 || true
   fi
 done
 

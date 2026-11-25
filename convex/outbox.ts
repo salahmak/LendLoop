@@ -9,7 +9,13 @@ import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
 import { adminMutation } from "./lib/access";
-import { enqueueDelivery, LEASE_MS, loadSendContext, MAX_DELIVERY_ATTEMPTS } from "./lib/delivery";
+import {
+  enqueueDelivery,
+  LEASE_MS,
+  loadSendContext,
+  MAX_DELIVERY_ATTEMPTS,
+  UNREACHABLE_RETRY_MS,
+} from "./lib/delivery";
 import { appError, cleanMessage } from "./lib/errors";
 import { buildPayload, type OutboundPayload } from "./lib/payload";
 import { n8nTransport } from "./lib/transport";
@@ -67,7 +73,8 @@ export const relayComplete = internalMutation({
 
 /**
  * n8n's result for one attempt (KTD9): idempotent, and a result for an older
- * attempt never changes the current status.
+ * attempt never changes the current status. An unreachable channel is tried
+ * again as a new attempt, up to MAX_DELIVERY_ATTEMPTS (ADR 0005).
  */
 export const recordResult = internalMutation({
   args: {
@@ -76,11 +83,16 @@ export const recordResult = internalMutation({
     errorCode: v.optional(vErrorCode),
     message: v.optional(v.string()),
   },
-  handler: async (ctx, args): Promise<"updated" | "unchanged" | "superseded"> => {
+  handler: async (ctx, args): Promise<"updated" | "retrying" | "unchanged" | "superseded"> => {
     const delivery = await ctx.db.get(args.deliveryId);
     if (!delivery) return "unchanged";
     if (delivery.attempt !== args.attempt) return "superseded";
     if (delivery.status === "sent" || delivery.status === "failed") return "unchanged";
+    const unreachable = !args.delivered && args.errorCode === "CHANNEL_UNREACHABLE";
+    if (unreachable && delivery.attempt < MAX_DELIVERY_ATTEMPTS) {
+      await resend(ctx, delivery, UNREACHABLE_RETRY_MS);
+      return "retrying";
+    }
     const now = Date.now();
     await ctx.db.patch(delivery._id, {
       status: args.delivered ? "sent" : "failed",
@@ -100,7 +112,7 @@ function isStale(d: Doc<"deliveries">, now: number): boolean {
 }
 
 /** Puts a delivery back in the queue as a fresh attempt. */
-async function resend(ctx: MutationCtx, d: Doc<"deliveries">) {
+async function resend(ctx: MutationCtx, d: Doc<"deliveries">, runAfter = 0) {
   const attempt = d.attempt + 1;
   await ctx.db.patch(d._id, {
     status: "pending",
@@ -113,7 +125,7 @@ async function resend(ctx: MutationCtx, d: Doc<"deliveries">) {
     errorMessage: undefined,
     updatedAt: Date.now(),
   });
-  await enqueueDelivery(ctx, d._id, attempt);
+  await enqueueDelivery(ctx, d._id, attempt, runAfter);
 }
 
 /**

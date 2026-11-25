@@ -38,6 +38,6 @@ The model is [HashiCorp Vault response wrapping](https://developer.hashicorp.com
 ## Consequences
 
 - A stolen ticket is useless after one redemption or two minutes. A replayed claim gets no new ticket, because a claim grants each (delivery, attempt) only once.
-- Discord's own answer drives the error code: a deleted webhook gives `CHANNEL_REJECTED`, and rate limits or outages give `CHANNEL_UNREACHABLE`, which retries.
+- Discord's own answer drives the error code: a deleted webhook gives `CHANNEL_REJECTED`, and rate limits or outages give `CHANNEL_UNREACHABLE`, which Convex retries as a new attempt after 30 seconds, up to 3 attempts.
 - **Verified:** after a Discord test send, a scan of every row in n8n's SQLite database finds no `discord.com/api/webhooks` string.
 - **Key rotation** is not built. The envelope carries a version so a second key can be added later. Until then, rotating `DISCORD_URL_KEY` means members re-enter their webhooks.

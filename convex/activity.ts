@@ -5,7 +5,7 @@
  */
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { memberQuery } from "./lib/access";
+import { isAllowListedAdmin, memberQuery } from "./lib/access";
 import { displayDate } from "./lib/dates";
 import { CHANNEL_NAME, type DeliveryErrorCode } from "./lib/payload";
 
@@ -64,7 +64,8 @@ export const loanActivity = memberQuery({
   handler: async (ctx, { loanId }): Promise<ActivityItem[] | null> => {
     const loan = await ctx.db.get(loanId);
     if (!loan || loan.neighborhoodId !== ctx.neighborhoodId) return null;
-    const isAdmin = ctx.membership.role === "admin";
+    // Same live check as adminQuery: someone removed from ADMIN_EMAILS loses it at once.
+    const isAdmin = ctx.membership.role === "admin" && isAllowListedAdmin(ctx.identity);
     const isParty = loan.lenderId === ctx.user._id || loan.borrowerId === ctx.user._id;
     if (!isParty && !isAdmin) return null;
 
