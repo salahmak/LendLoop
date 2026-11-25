@@ -8,13 +8,33 @@
  * @module
  */
 
+import type * as admin from "../admin.js";
+import type * as lib_access from "../lib/access.js";
+import type * as lib_categories from "../lib/categories.js";
+import type * as lib_dates from "../lib/dates.js";
+import type * as lib_errors from "../lib/errors.js";
+import type * as lib_events from "../lib/events.js";
+import type * as lib_neighborhoods from "../lib/neighborhoods.js";
+import type * as seed from "../seed.js";
+import type * as users from "../users.js";
+
 import type {
   ApiFromModules,
   FilterApi,
   FunctionReference,
 } from "convex/server";
 
-declare const fullApi: ApiFromModules<{}>;
+declare const fullApi: ApiFromModules<{
+  admin: typeof admin;
+  "lib/access": typeof lib_access;
+  "lib/categories": typeof lib_categories;
+  "lib/dates": typeof lib_dates;
+  "lib/errors": typeof lib_errors;
+  "lib/events": typeof lib_events;
+  "lib/neighborhoods": typeof lib_neighborhoods;
+  seed: typeof seed;
+  users: typeof users;
+}>;
 
 /**
  * A utility for referencing Convex functions in your app's public API.
