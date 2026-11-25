@@ -27,3 +27,15 @@ export function addDays(date: string, days: number): string {
   const utc = new Date(Date.UTC(y, m - 1, d + days));
   return utc.toISOString().slice(0, 10);
 }
+
+/** True for a real calendar date written as YYYY-MM-DD. */
+export function isCalendarDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && addDays(value, 0) === value;
+}
+
+export type DateRange = { start: string; end: string };
+
+/** Both ends are inclusive, so ranges sharing one day overlap. */
+export function rangesOverlap(a: DateRange, b: DateRange): boolean {
+  return a.start <= b.end && b.start <= a.end;
+}
