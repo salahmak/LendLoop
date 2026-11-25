@@ -11,12 +11,12 @@ The architecture depends on things the docs do not fully guarantee for a self-ho
 
 ## Results
 
-| Check | What we ran | Result |
-|---|---|---|
-| A. Convex reaches n8n by compose hostname | A Convex action called `fetch("http://n8n:5678/healthz")` | `200 {"status":"ok"}` |
-| B. Convex components run on self-hosted Convex | Installed `@convex-dev/workpool`, enqueued one succeeding and one failing action (2 attempts) | Both `onComplete` callbacks fired, with `success` and `failed` results |
-| C. The n8n Code node can sign and send | A Code node ran `require('crypto')`, `crypto.timingSafeEqual`, `this.helpers.httpRequest` to Mailpit, and tried to read `$env` | HMAC computed, `timingSafeEqual` available, Mailpit answered `v1.34.0`, env access blocked |
-| D. Clerk identity claims reach Convex | Signed in with Clerk test accounts and logged `ctx.auth.getUserIdentity()` | `email`, `emailVerified: true` (boolean) and `givenName` present; `subject` is the Clerk user ID |
+| Check                                          | What we ran                                                                                                                    | Result                                                                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| A. Convex reaches n8n by compose hostname      | A Convex action called `fetch("http://n8n:5678/healthz")`                                                                      | `200 {"status":"ok"}`                                                                            |
+| B. Convex components run on self-hosted Convex | Installed `@convex-dev/workpool`, enqueued one succeeding and one failing action (2 attempts)                                  | Both `onComplete` callbacks fired, with `success` and `failed` results                           |
+| C. The n8n Code node can sign and send         | A Code node ran `require('crypto')`, `crypto.timingSafeEqual`, `this.helpers.httpRequest` to Mailpit, and tried to read `$env` | HMAC computed, `timingSafeEqual` available, Mailpit answered `v1.34.0`, env access blocked       |
+| D. Clerk identity claims reach Convex          | Signed in with Clerk test accounts and logged `ctx.auth.getUserIdentity()`                                                     | `email`, `emailVerified: true` (boolean) and `givenName` present; `subject` is the Clerk user ID |
 
 ## Decisions and consequences
 
