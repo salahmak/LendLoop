@@ -15,7 +15,7 @@ The brief asks for n8n in the loop. If n8n only forwarded payloads, it would add
 - **n8n owns delivery.** The workflows are:
   - `lendloop-dispatcher` verifies the signature, answers 202, and claims.
   - `lendloop-deliver` composes a channel-neutral message (subject plus lines), routes on the claimed destination, runs the adapter, and writes the result back.
-  - `adapter-email` (and Discord next) renders and sends.
+  - `adapter-email` and `adapter-discord` render and send. The Discord adapter redeems a single-use ticket for the webhook URL (ADR 0005).
   - `lendloop-overdue-daily` schedules reminders.
   - `lendloop-error-handler` reports crashed executions.
   - `lendloop-convex-call` signs every request back to Convex.

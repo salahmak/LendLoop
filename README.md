@@ -7,6 +7,7 @@ Built with Next.js 16 (App Router), Clerk, self-hosted Convex, n8n and TypeScrip
 - [Quick start](#quick-start)
 - [Demo walkthrough](#demo-walkthrough)
 - [Environment variables](#environment-variables)
+- [Screenshots](#screenshots)
 - [Architecture](#architecture)
 - [How notifications flow](#how-notifications-flow)
 - [Security and data minimization](#security-and-data-minimization)
@@ -84,9 +85,18 @@ Use a private window per person to stay signed in as two people at once.
    ```
    Ana gets one reminder. Running it again the same day sends nothing new.
 5. **A failed delivery and a retry.** Stop Mailpit (`docker compose stop mailpit`) and cause any notification. After about 30 seconds of SMTP retries, the delivery is recorded as `failed` with `CHANNEL_UNREACHABLE`. As Priya, open **Admin → Failed**: the message is listed with who it was for, the channel, and the code. Start Mailpit again (`docker compose start mailpit`) and press **Retry**: the email arrives and the row leaves the list.
-6. **Admin pages.** Priya also sees **All loans**, an **Audit log** (role grants, trusted lender changes, removed listings), and **Members**, where a switch marks someone as a trusted lender. Other members get no Admin tab, and the pages refuse them.
+6. **Discord instead of email.** In a Discord server you manage, open a channel's **Edit channel → Integrations → Webhooks → New Webhook** and copy its URL. In LendLoop, open **Settings**, choose **Discord**, paste the URL and save. Press **Send test**: the message appears in the channel, and the settings page shows "Delivered by Discord". The URL is stored encrypted and never shown again ([ADR 0005](docs/adr/0005-discord-ticket.md)). An invite link or any other URL is refused with a hint. **Remove** switches you back to email.
+7. **Admin pages.** Priya also sees **All loans**, an **Audit log** (role grants, trusted lender changes, removed listings), and **Members**, where a switch marks someone as a trusted lender. Other members get no Admin tab, and the pages refuse them.
 
 The public landing page at http://127.0.0.1:3000 (signed out) shows available tools without owner names.
+
+## Screenshots
+
+| Browse (phone)                         | Loan with its activity feed                        | Settings                                   | Admin → Failed                                          |
+| -------------------------------------- | -------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------- |
+| ![Browse](docs/screenshots/browse.png) | ![Loan detail](docs/screenshots/loan-activity.png) | ![Settings](docs/screenshots/settings.png) | ![Failed deliveries](docs/screenshots/admin-failed.png) |
+
+![Admin, all loans, at desktop width](docs/screenshots/admin-all-loans.png)
 
 ## Environment variables
 
@@ -141,6 +151,8 @@ Code map:
 | `convex/lib/events.ts`, `convex/lib/recipients.ts` | Event log and the who-gets-notified table                                       |
 | `convex/outbox.ts`, `convex/lib/delivery.ts`       | Delivery relay, status tracking, stale sweep, retry                             |
 | `convex/http.ts`, `convex/n8n.ts`                  | Signed endpoints n8n calls                                                      |
+| `convex/settings.ts`, `convex/discordTickets.ts`   | Notification channel, encrypted webhook, test send, single-use tickets          |
+| `convex/activity.ts`, `convex/admin.ts`            | Loan activity feed; admin loans, failures, audit log, members                   |
 | `n8n/build-workflows.mjs`                          | Source of every n8n workflow (generates `n8n/workflows/*.json`)                 |
 | `n8n/init/`                                        | Credentials template and the import script                                      |
 
@@ -182,7 +194,9 @@ sequenceDiagram
 - **Signed in both directions.** Convex → n8n and n8n → Convex requests carry an HMAC-SHA256 signature over timestamp, method, path and the raw body, with separate keys per direction. They are rejected (401) when the signature is wrong or the timestamp is more than 5 minutes off. n8n compares in constant time.
 - **Authorization in one place.** Wrappers plus a lint rule (above). The neighborhood comes from the caller's membership, never from arguments. Admin is an allow-list of verified emails.
 - **Minimal payloads.** What leaves Convex is the delivery ID and attempt. The adapter input carries first names, the tool name, dates and status. It never includes the borrower's handover note, and the email address goes only to the email adapter. The payload is built at send time from current data, so a changed channel or name is respected.
-- **Escaping.** The email adapter HTML-escapes every interpolated value. A first name like `<a href=x>@everyone</a>` arrives as text.
+- **Discord webhooks are credentials.** Stored AES-256-GCM encrypted, bound to their owner, never shown again. n8n gets a URL only by redeeming a single-use, two-minute ticket inside one Code node that outputs nothing but the result, and that workflow saves no successful runs. A scan of n8n's database after a Discord send finds no webhook URL. See [ADR 0005](docs/adr/0005-discord-ticket.md).
+- **Escaping.** The email adapter HTML-escapes every interpolated value, and the Discord adapter escapes markdown and disables all mentions. A first name like `<a href=x>@everyone</a>` arrives as text.
+- **Audit log.** Admin actions (trusted lender changes, removed listings) and role grants are recorded with who and when, and admins can read them on **Admin → Audit log**. Error codes are shown to admins only.
 - **Secrets.** Secrets live only in `.env` (git-ignored), in Convex env, and in n8n credentials encrypted with `N8N_ENCRYPTION_KEY`. Workflow JSON references credentials by ID only. n8n Code nodes can't read env (`N8N_BLOCK_ENV_ACCESS_IN_NODE`) and can load only `crypto`.
 - **Error text.** Errors are stored as codes from a closed set. Any message is capped at 200 characters with URLs removed, so a webhook URL in an error never lands in the database.
 - **Retention.** n8n prunes execution data after 7 days.
@@ -190,13 +204,13 @@ sequenceDiagram
 
 ## Where to find each evaluation criterion
 
-| Criterion                                                | Where                                                                                                                                                                          |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Code structure and clarity                               | [Architecture](#architecture) code map; `convex/lib/access.ts`, `convex/lib/loanRules.ts`, `convex/lib/recipients.ts`                                                          |
-| Security-minded thinking                                 | [Security and data minimization](#security-and-data-minimization); [ADR 0003](docs/adr/0003-clerk-authn-convex-authz.md); `convex/lib/hmac.ts`                                 |
-| UX and practicality                                      | [Demo walkthrough](#demo-walkthrough); the app at phone width and desktop                                                                                                      |
-| Integration design, reliability and error handling (n8n) | [How notifications flow](#how-notifications-flow); [ADR 0002](docs/adr/0002-transactional-outbox.md), [ADR 0006](docs/adr/0006-channel-adapters.md); `n8n/build-workflows.mjs` |
-| Documentation and reasoning                              | This README and [`docs/adr/`](docs/adr/)                                                                                                                                       |
+| Criterion                                                | Where                                                                                                                                                                                       |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Code structure and clarity                               | [Architecture](#architecture) code map; `convex/lib/access.ts`, `convex/lib/loanRules.ts`, `convex/lib/recipients.ts`                                                                       |
+| Security-minded thinking                                 | [Security and data minimization](#security-and-data-minimization); [ADR 0003](docs/adr/0003-clerk-authn-convex-authz.md), [ADR 0005](docs/adr/0005-discord-ticket.md); `convex/lib/hmac.ts` |
+| UX and practicality                                      | [Demo walkthrough](#demo-walkthrough); the app at phone width and desktop                                                                                                                   |
+| Integration design, reliability and error handling (n8n) | [How notifications flow](#how-notifications-flow); [ADR 0002](docs/adr/0002-transactional-outbox.md), [ADR 0006](docs/adr/0006-channel-adapters.md); `n8n/build-workflows.mjs`              |
+| Documentation and reasoning                              | This README and [`docs/adr/`](docs/adr/)                                                                                                                                                    |
 
 ## Developing
 
@@ -221,8 +235,21 @@ To run Next.js on the host against the compose backend: `scripts/write-env-local
 - **One neighborhood.** The schema and access layer are scoped per neighborhood, but there is no picker, invite flow or neighborhood creation. See [ADR 0004](docs/adr/0004-neighborhood-scoping.md).
 - **Clerk changes don't flow back.** Deleting a user or changing a name in Clerk isn't synced to Convex, because Clerk webhooks can't reach a local Convex. Production would add a signed Clerk webhook endpoint.
 - **Demo linking is demo-only.** Linking a sign-in to a seeded member by email is allowed only in demo mode, only for `+clerk_test` emails, and only once. Production turns `DEMO_MODE` off.
-- **Local only.** For production: a real SMTP provider with SPF/DKIM, TLS everywhere, secrets in a secret manager with rotation, n8n queue mode with a database, Convex Cloud or a hardened self-hosted backend with backups, and alerts on `failed` deliveries and `workflowFailures`.
 - **No admin promotion UI.** Admins come from `ADMIN_EMAILS`.
+- **Seeded loans have short histories.** The demo seed inserts loans directly, so their activity feed starts at the seeded state. Loans you create in the app show every step.
+
+What changes for production:
+
+- **Hosting.** A real SMTP provider with SPF/DKIM, TLS everywhere, n8n in queue mode with Postgres, and Convex Cloud or a hardened self-hosted backend with backups.
+- **Secrets.** A managed secret store (for example AWS Secrets Manager or Vault) instead of `.env`, with rotation. The HMAC keys can rotate by accepting two keys for a while. `DISCORD_URL_KEY` rotation needs a second key version: the envelope already carries `v`, but re-encryption isn't built.
+- **User sync.** A signed Clerk webhook endpoint for deleted users and name changes.
+- **Observability.** Error tracking (Sentry) and metrics and logs (Datadog or similar), with alerts on `failed` deliveries, `workflowFailures` and outbox age.
+- **n8n log hygiene.** n8n Enterprise can redact execution data. Here the Discord adapter already saves no successful runs, and executions are pruned after 7 days.
+- **Rate limiting.** On borrow requests and test notifications, per member.
+- **More subscribers.** n8n is the only subscriber to events. A general webhook subscription system (per-subscriber secrets, retries and a dead-letter view) is the next step if other systems need events.
+- **More neighborhoods.** A picker, invitations and per-neighborhood admins, following [ADR 0004](docs/adr/0004-neighborhood-scoping.md).
+
+Not done from the plan: the 2–3 minute screen recording of the walkthrough, and shadcn/ui (replaced by plain CSS, see the design note above).
 
 ## Decision records
 
@@ -230,4 +257,5 @@ To run Next.js on the host against the compose backend: `scripts/write-env-local
 - [0002 Transactional outbox for notifications](docs/adr/0002-transactional-outbox.md)
 - [0003 Clerk for authentication, Convex for authorization](docs/adr/0003-clerk-authn-convex-authz.md)
 - [0004 Neighborhood scoping](docs/adr/0004-neighborhood-scoping.md)
+- [0005 Discord webhooks reach n8n only through a single-use ticket](docs/adr/0005-discord-ticket.md)
 - [0006 Channel adapters in n8n](docs/adr/0006-channel-adapters.md)
