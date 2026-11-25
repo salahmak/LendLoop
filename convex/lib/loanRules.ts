@@ -49,3 +49,8 @@ export function isOverdue(loan: { status: LoanStatus; end: string }, today: stri
 export function isClosed(status: LoanStatus): boolean {
   return status === "declined" || status === "cancelled";
 }
+
+/** Loans still in play: waiting for an answer, booked, or out. */
+export const OPEN_STATUSES: LoanStatus[] = ["requested", "approved", "picked_up"];
+/** Loans holding the tool's days: approved or out. */
+export const BOOKED_STATUSES: LoanStatus[] = ["approved", "picked_up"];

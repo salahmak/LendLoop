@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
+import { Inter } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
+import { Suspense } from "react";
 import "./globals.css";
 import { ConvexClientProvider } from "./ConvexClientProvider";
+import { IconSprite } from "@/components/Icon";
+import { ToastProvider } from "@/components/Toast";
+
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 export const metadata: Metadata = {
   title: "LendLoop",
@@ -10,10 +16,16 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full antialiased">
-      <body className="min-h-full flex flex-col">
+    <html lang="en" className={inter.variable}>
+      <body>
+        <IconSprite />
         <ClerkProvider>
-          <ConvexClientProvider>{children}</ConvexClientProvider>
+          <ConvexClientProvider>
+            <ToastProvider>
+              {/* Client pages read URL params, which suspend under cacheComponents. */}
+              <Suspense fallback={null}>{children}</Suspense>
+            </ToastProvider>
+          </ConvexClientProvider>
         </ClerkProvider>
       </body>
     </html>

@@ -133,6 +133,7 @@ async function partyLoanView(ctx: QueryCtx, loan: Doc<"loans">, day: string) {
     _id: loan._id,
     toolId: loan.toolId,
     toolName: tool?.name ?? "",
+    toolCategory: tool?.category ?? "hand_tools",
     lenderFirstName: lender?.firstName ?? "",
     borrowerFirstName: borrower?.firstName ?? "",
     start: loan.start,
@@ -144,6 +145,31 @@ async function partyLoanView(ctx: QueryCtx, loan: Doc<"loans">, day: string) {
     updatedAt: loan.updatedAt,
   };
 }
+
+/** One loan for its detail page, for the lender or borrower only (R39). */
+export const getLoan = memberQuery({
+  args: { loanId: v.id("loans") },
+  handler: async (ctx, { loanId }) => {
+    const loan = await ctx.db.get(loanId);
+    if (!loan || loan.neighborhoodId !== ctx.neighborhoodId) return null;
+    const role =
+      loan.lenderId === ctx.user._id
+        ? ("lender" as const)
+        : loan.borrowerId === ctx.user._id
+          ? ("borrower" as const)
+          : null;
+    if (!role) return null;
+    const events = await ctx.db
+      .query("events")
+      .withIndex("by_loan", (q) => q.eq("loanId", loanId))
+      .collect();
+    return {
+      ...(await partyLoanView(ctx, loan, today())),
+      role,
+      history: events.map((e) => ({ type: e.type, at: e._creationTime })),
+    };
+  },
+});
 
 async function partyLoanViews(ctx: QueryCtx, loans: Doc<"loans">[]) {
   const day = today();

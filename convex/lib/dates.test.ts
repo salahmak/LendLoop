@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { addDays, calendarDate, isCalendarDate, rangesOverlap } from "./dates";
+import { addDays, calendarDate, displayDate, isCalendarDate, rangesOverlap } from "./dates";
 
 describe("calendar dates (KTD5)", () => {
   test("addDays crosses month and year ends", () => {
@@ -30,4 +30,8 @@ describe("calendar dates (KTD5)", () => {
     expect(rangesOverlap(a, { start: "2030-03-08", end: "2030-03-09" })).toBe(false);
     expect(rangesOverlap(a, { start: "2030-03-01", end: "2030-03-02" })).toBe(false);
   });
+});
+
+test("displayDate reads as a short weekday and date", () => {
+  expect(displayDate("2030-03-07")).toBe("Thu 7 Mar");
 });

@@ -1,8 +1,15 @@
 import { v, type ObjectType } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
-import { adminMutation, memberMutation, memberQuery, publicQuery } from "./lib/access";
+import {
+  adminMutation,
+  memberMutation,
+  memberQuery,
+  publicQuery,
+  type MemberCtx,
+} from "./lib/access";
 import { vCategory } from "./lib/categories";
+import { displayDate } from "./lib/dates";
 import { appError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
 import { bookedLoans, changeLoan, loansWithStatus } from "./lib/loans";
@@ -88,6 +95,42 @@ export const publicAvailableTools = publicQuery({
   },
 });
 
+/** A tool as members see it: owner, trust, availability and booked days. */
+async function memberToolView(
+  ctx: QueryCtx & MemberCtx,
+  t: Doc<"tools">,
+  owner: { firstName: string; trusted: boolean },
+) {
+  const booked = await bookedLoans(ctx, t._id);
+  return {
+    ...toolView(t),
+    ownerId: t.ownerId,
+    ownerFirstName: owner.firstName,
+    ownerTrusted: owner.trusted,
+    isMine: t.ownerId === ctx.user._id,
+    listedAt: t._creationTime,
+    status: booked.some((l) => l.status === "picked_up")
+      ? ("on_loan" as const)
+      : ("available" as const),
+    booked: booked
+      .map((l) => ({ start: l.start, end: l.end }))
+      .sort((a, b) => a.start.localeCompare(b.start)),
+  };
+}
+
+/** One listing for its detail page, or null when it is gone. */
+export const getTool = memberQuery({
+  args: { toolId: v.id("tools") },
+  handler: async (ctx, { toolId }) => {
+    const tool = await ctx.db.get(toolId);
+    if (!tool || tool.deletedAt !== undefined || tool.neighborhoodId !== ctx.neighborhoodId) {
+      return null;
+    }
+    const owner = await loadOwner(ctx, ctx.neighborhoodId, tool.ownerId);
+    return await memberToolView(ctx, tool, owner);
+  },
+});
+
 /** Every tool in the neighborhood with availability and owner trust (R6). */
 export const listTools = memberQuery({
   args: {
@@ -109,19 +152,7 @@ export const listTools = memberQuery({
     const rows = await Promise.all(
       tools.map(async (t) => {
         const owner = owners.get(t.ownerId)!;
-        const booked = await bookedLoans(ctx, t._id);
-        return {
-          ...toolView(t),
-          ownerFirstName: owner.firstName,
-          ownerTrusted: owner.trusted,
-          isMine: t.ownerId === ctx.user._id,
-          status: booked.some((l) => l.status === "picked_up")
-            ? ("on_loan" as const)
-            : ("available" as const),
-          booked: booked
-            .map((l) => ({ start: l.start, end: l.end }))
-            .sort((a, b) => a.start.localeCompare(b.start)),
-        };
+        return memberToolView(ctx, t, owner);
       }),
     );
     return rows
@@ -167,7 +198,7 @@ export const deleteTool = memberMutation({
       const borrower = await ctx.db.get(booked.borrowerId);
       throw appError(
         "CONFLICT",
-        `${borrower?.firstName ?? "A neighbor"} has this tool booked from ${booked.start} to ${booked.end}. ` +
+        `${borrower?.firstName ?? "A neighbor"} has this tool booked from ${displayDate(booked.start)} to ${displayDate(booked.end)}. ` +
           "You can delete it once that loan is returned or cancelled.",
       );
     }

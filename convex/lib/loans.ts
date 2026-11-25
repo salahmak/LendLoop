@@ -2,7 +2,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { appError } from "./errors";
 import { recordEvent, type EventType } from "./events";
-import { rangesOverlap, type DateRange } from "./dates";
+import { displayDate, rangesOverlap, type DateRange } from "./dates";
 import { nextStatus, type LoanAction, type LoanActor, type LoanStatus } from "./loanRules";
 
 export function loansWithStatus(ctx: QueryCtx, toolId: Id<"tools">, status: LoanStatus) {
@@ -31,7 +31,10 @@ export async function assertNoBookedOverlap(
     (l) => l._id !== ignoreLoanId && rangesOverlap(l, range),
   );
   if (clash) {
-    throw appError("CONFLICT", `Already booked ${clash.start} to ${clash.end}.`);
+    throw appError(
+      "CONFLICT",
+      `Already booked ${displayDate(clash.start)} to ${displayDate(clash.end)}.`,
+    );
   }
 }
 
