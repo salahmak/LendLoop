@@ -13,6 +13,7 @@ const out = join(import.meta.dirname, "workflows");
 const ERROR_WORKFLOW = "llErrorHandler01";
 const CONVEX_CALL = "llConvexCall0001";
 const ADAPTER_EMAIL = "llAdapterEmail01";
+const ADAPTER_DISCORD = "llAdapterDiscrd1";
 const DELIVER = "llDeliver0000001";
 // Convex HTTP actions on the compose network.
 const CONVEX_URL = "http://convex-backend:3211";
@@ -43,6 +44,22 @@ const subTrigger = () =>
     inputSource: "passthrough",
   });
 
+/** HMAC of `$json.canonical` with the n8n -> Convex key, as `$json.signature`. */
+const signForConvex = () =>
+  node(
+    "Sign",
+    "n8n-nodes-base.crypto",
+    2,
+    {
+      action: "hmac",
+      type: "SHA256",
+      value: "={{ $json.canonical }}",
+      dataPropertyName: "signature",
+      encoding: "hex",
+    },
+    { credentials: { crypto: CRED_OUTBOUND } },
+  );
+
 /** Wires nodes; each entry is [from, to] or [from, to, fromOutputIndex]. */
 function connect(pairs) {
   const c = {};
@@ -60,14 +77,18 @@ function nodeId(workflowId, nodeName) {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
 }
 
-function workflow(id, name, nodes, pairs, { errorWorkflow = true } = {}) {
+function workflow(id, name, nodes, pairs, { errorWorkflow = true, settings = {} } = {}) {
   const wf = {
     id,
     name,
     nodes: nodes.map((n, i) => ({ ...n, id: nodeId(id, n.name), position: [i * 220, 300] })),
     connections: connect(pairs),
     active: false,
-    settings: { executionOrder: "v1", ...(errorWorkflow ? { errorWorkflow: ERROR_WORKFLOW } : {}) },
+    settings: {
+      executionOrder: "v1",
+      ...(errorWorkflow ? { errorWorkflow: ERROR_WORKFLOW } : {}),
+      ...settings,
+    },
     pinData: {},
     tags: [],
   };
@@ -100,19 +121,7 @@ return {
 `,
       "runOnceForEachItem",
     ),
-    node(
-      "Sign",
-      "n8n-nodes-base.crypto",
-      2,
-      {
-        action: "hmac",
-        type: "SHA256",
-        value: "={{ $json.canonical }}",
-        dataPropertyName: "signature",
-        encoding: "hex",
-      },
-      { credentials: { crypto: CRED_OUTBOUND } },
-    ),
+    signForConvex(),
     node("Call Convex", "n8n-nodes-base.httpRequest", 4.2, {
       method: "={{ $json.method }}",
       url: `=${CONVEX_URL}{{ $json.path }}`,
@@ -194,11 +203,11 @@ return [{ json: { ...input, message: { subject, lines } } }];
     ),
     node("Route by channel", "n8n-nodes-base.switch", 3.2, {
       mode: "expression",
-      // Output 1 (Discord tickets) is wired in with the Discord adapter.
       numberOutputs: 2,
       output: "={{ $json.destination.email ? 0 : 1 }}",
     }),
     callWorkflow("Email adapter", ADAPTER_EMAIL),
+    callWorkflow("Discord adapter", ADAPTER_DISCORD),
     code(
       "Result request",
       `
@@ -215,6 +224,8 @@ return [{
     ["When called by another workflow", "Compose message"],
     ["Compose message", "Route by channel"],
     ["Route by channel", "Email adapter", 0],
+    ["Route by channel", "Discord adapter", 1],
+    ["Discord adapter", "Result request"],
     ["Email adapter", "Result request"],
     ["Result request", "Write result"],
   ],
@@ -390,6 +401,99 @@ return [{ json: { delivered: false, errorCode: rejected ? "CHANNEL_REJECTED" : "
     ["Send email", "Delivered", 0],
     ["Send email", "Not delivered", 1],
   ],
+);
+
+// ---------------------------------------------------------------------------
+// adapter-discord: the sealed step (KTD10). The webhook URL exists only inside
+// the "Redeem and post" Code node: it is never a node output, never logged,
+// and successful runs are not saved. Output: { delivered, errorCode? }.
+workflow(
+  ADAPTER_DISCORD,
+  "adapter-discord",
+  [
+    subTrigger(),
+    code(
+      "Redeem request",
+      `
+// Signed like every n8n -> Convex call: "<timestamp>.POST.<path>.<raw body>".
+const input = $input.first().json;
+const raw = JSON.stringify({ ticket: input.destination.ticket });
+const timestamp = String(Math.floor(Date.now() / 1000));
+return [{
+  json: { input, raw, timestamp, canonical: [timestamp, "POST", "/n8n/discord/redeem", raw].join(".") },
+}];
+`,
+    ),
+    signForConvex(),
+    code(
+      "Redeem and post",
+      `
+// Error codes must match vErrorCode in convex/schema.ts (KTD11). Every path
+// returns only { delivered, errorCode }; nothing here may print or return the URL.
+const { input, raw, timestamp, signature } = $input.first().json;
+const outcome = (errorCode) => [{ json: errorCode ? { delivered: false, errorCode } : { delivered: true } }];
+
+let url;
+try {
+  const res = await this.helpers.httpRequest({
+    method: "POST",
+    url: "${CONVEX_URL}/n8n/discord/redeem",
+    body: raw,
+    headers: {
+      "Content-Type": "application/json",
+      "X-LendLoop-Signature": "v1=" + signature,
+      "X-LendLoop-Timestamp": timestamp,
+    },
+    returnFullResponse: true,
+    ignoreHttpStatusErrors: true,
+    timeout: 10000,
+  });
+  // 404: the ticket was already used, expired, or the webhook was removed.
+  if (res.statusCode !== 200) return outcome("INVALID_DESTINATION");
+  url = (typeof res.body === "string" ? JSON.parse(res.body) : res.body).url;
+} catch {
+  return outcome("UNKNOWN");
+}
+// Checked again here: n8n posts only to a Discord webhook, whatever Convex returned.
+if (typeof url !== "string" || !/^https:\\/\\/(discord|discordapp)\\.com\\/api\\/webhooks\\/\\d{1,25}\\/[\\w-]{1,100}$/.test(url)) {
+  return outcome("INVALID_DESTINATION");
+}
+
+// Names and tool names are user input: escape Discord markdown so they stay text.
+const escape = (s) => String(s).replace(/[\\\\*_~\\x60|>#\\[\\]()]/g, "\\\\$&");
+const { recipient, message } = input;
+const content = [
+  "**" + escape(message.subject) + "**",
+  "Hi " + escape(recipient.firstName) + ",",
+  ...message.lines.map(escape),
+].join("\\n").slice(0, 2000);
+
+try {
+  const res = await this.helpers.httpRequest({
+    method: "POST",
+    url,
+    // No @everyone, @here, role or user pings, whatever the text says.
+    body: { content, allowed_mentions: { parse: [] } },
+    json: true,
+    returnFullResponse: true,
+    ignoreHttpStatusErrors: true,
+    timeout: 10000,
+  });
+  if (res.statusCode >= 200 && res.statusCode < 300) return outcome();
+  // Rate limits and Discord outages are worth retrying; anything else is a refusal.
+  return outcome(res.statusCode === 429 || res.statusCode >= 500 ? "CHANNEL_UNREACHABLE" : "CHANNEL_REJECTED");
+} catch {
+  return outcome("CHANNEL_UNREACHABLE");
+}
+`,
+    ),
+  ],
+  [
+    ["When called by another workflow", "Redeem request"],
+    ["Redeem request", "Sign"],
+    ["Sign", "Redeem and post"],
+  ],
+  { settings: { saveDataSuccessExecution: "none" } },
 );
 
 // ---------------------------------------------------------------------------

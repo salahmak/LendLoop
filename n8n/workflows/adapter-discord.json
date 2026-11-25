@@ -1,0 +1,113 @@
+{
+  "id": "llAdapterDiscrd1",
+  "name": "adapter-discord",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "name": "When called by another workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "id": "92de0a6e-36c0-4dd4-cecd-00326ae8f56b",
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Signed like every n8n -> Convex call: \"<timestamp>.POST.<path>.<raw body>\".\nconst input = $input.first().json;\nconst raw = JSON.stringify({ ticket: input.destination.ticket });\nconst timestamp = String(Math.floor(Date.now() / 1000));\nreturn [{\n  json: { input, raw, timestamp, canonical: [timestamp, \"POST\", \"/n8n/discord/redeem\", raw].join(\".\") },\n}];"
+      },
+      "name": "Redeem request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "85f5d7eb-f2a9-96ec-0c84-22271e33b5a4",
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.canonical }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "name": "Sign",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "credentials": {
+        "crypto": {
+          "id": "llCryptoOutbnd01",
+          "name": "LendLoop signature to Convex"
+        }
+      },
+      "id": "455bf099-bb54-9274-c80f-2aac42242bab",
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Error codes must match vErrorCode in convex/schema.ts (KTD11). Every path\n// returns only { delivered, errorCode }; nothing here may print or return the URL.\nconst { input, raw, timestamp, signature } = $input.first().json;\nconst outcome = (errorCode) => [{ json: errorCode ? { delivered: false, errorCode } : { delivered: true } }];\n\nlet url;\ntry {\n  const res = await this.helpers.httpRequest({\n    method: \"POST\",\n    url: \"http://convex-backend:3211/n8n/discord/redeem\",\n    body: raw,\n    headers: {\n      \"Content-Type\": \"application/json\",\n      \"X-LendLoop-Signature\": \"v1=\" + signature,\n      \"X-LendLoop-Timestamp\": timestamp,\n    },\n    returnFullResponse: true,\n    ignoreHttpStatusErrors: true,\n    timeout: 10000,\n  });\n  // 404: the ticket was already used, expired, or the webhook was removed.\n  if (res.statusCode !== 200) return outcome(\"INVALID_DESTINATION\");\n  url = (typeof res.body === \"string\" ? JSON.parse(res.body) : res.body).url;\n} catch {\n  return outcome(\"UNKNOWN\");\n}\n// Checked again here: n8n posts only to a Discord webhook, whatever Convex returned.\nif (typeof url !== \"string\" || !/^https:\\/\\/(discord|discordapp)\\.com\\/api\\/webhooks\\/\\d{1,25}\\/[\\w-]{1,100}$/.test(url)) {\n  return outcome(\"INVALID_DESTINATION\");\n}\n\n// Names and tool names are user input: escape Discord markdown so they stay text.\nconst escape = (s) => String(s).replace(/[\\\\*_~\\x60|>#\\[\\]()]/g, \"\\\\$&\");\nconst { recipient, message } = input;\nconst content = [\n  \"**\" + escape(message.subject) + \"**\",\n  \"Hi \" + escape(recipient.firstName) + \",\",\n  ...message.lines.map(escape),\n].join(\"\\n\").slice(0, 2000);\n\ntry {\n  const res = await this.helpers.httpRequest({\n    method: \"POST\",\n    url,\n    // No @everyone, @here, role or user pings, whatever the text says.\n    body: { content, allowed_mentions: { parse: [] } },\n    json: true,\n    returnFullResponse: true,\n    ignoreHttpStatusErrors: true,\n    timeout: 10000,\n  });\n  if (res.statusCode >= 200 && res.statusCode < 300) return outcome();\n  // Rate limits and Discord outages are worth retrying; anything else is a refusal.\n  return outcome(res.statusCode === 429 || res.statusCode >= 500 ? \"CHANNEL_UNREACHABLE\" : \"CHANNEL_REJECTED\");\n} catch {\n  return outcome(\"CHANNEL_UNREACHABLE\");\n}"
+      },
+      "name": "Redeem and post",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "90c4141c-4dd9-1bea-511b-9a961723181b",
+      "position": [
+        660,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "When called by another workflow": {
+      "main": [
+        [
+          {
+            "node": "Redeem request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redeem request": {
+      "main": [
+        [
+          {
+            "node": "Sign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign": {
+      "main": [
+        [
+          {
+            "node": "Redeem and post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "llErrorHandler01",
+    "saveDataSuccessExecution": "none"
+  },
+  "pinData": {},
+  "tags": []
+}

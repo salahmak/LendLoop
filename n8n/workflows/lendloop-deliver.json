@@ -71,6 +71,31 @@
     },
     {
       "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "llAdapterDiscrd1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "name": "Discord adapter",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "id": "50224d5e-92a9-b24d-4053-3edca02d66e4",
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
         "mode": "runOnceForAllItems",
         "jsCode": "const { deliveryId, attempt } = $(\"Compose message\").first().json;\nconst { delivered, errorCode } = $input.first().json;\nreturn [{\n  json: { method: \"POST\", path: \"/n8n/deliveries/result\", body: { deliveryId, attempt, delivered, errorCode } },\n}];"
       },
@@ -79,7 +104,7 @@
       "typeVersion": 2,
       "id": "432f374b-e13d-6f69-6c12-b2b627b89a99",
       "position": [
-        880,
+        1100,
         300
       ]
     },
@@ -104,7 +129,7 @@
       "typeVersion": 1.2,
       "id": "412dd877-b489-be38-bd35-d78fd1cb2bd4",
       "position": [
-        1100,
+        1320,
         300
       ]
     }
@@ -137,6 +162,24 @@
         [
           {
             "node": "Email adapter",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Discord adapter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Discord adapter": {
+      "main": [
+        [
+          {
+            "node": "Result request",
             "type": "main",
             "index": 0
           }
