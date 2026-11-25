@@ -40,6 +40,7 @@
           "matchingColumns": [],
           "schema": []
         },
+        "mode": "once",
         "options": {}
       },
       "name": "Report to Convex",

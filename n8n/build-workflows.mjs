@@ -13,6 +13,7 @@ const out = join(import.meta.dirname, "workflows");
 const ERROR_WORKFLOW = "llErrorHandler01";
 const CONVEX_CALL = "llConvexCall0001";
 const ADAPTER_EMAIL = "llAdapterEmail01";
+const DELIVER = "llDeliver0000001";
 // Convex HTTP actions on the compose network.
 const CONVEX_URL = "http://convex-backend:3211";
 // Credential IDs must match n8n/init/credentials.template.json.
@@ -25,11 +26,15 @@ function node(name, type, typeVersion, parameters, extra = {}) {
 }
 const code = (name, jsCode, mode = "runOnceForAllItems") =>
   node(name, "n8n-nodes-base.code", 2, { mode, jsCode: jsCode.trim() });
-/** Runs another LendLoop workflow, passing the current items through. */
-const callWorkflow = (name, workflowId) =>
+/**
+ * Runs another LendLoop workflow, passing the current items through: all at
+ * once, or one run per item ("each").
+ */
+const callWorkflow = (name, workflowId, mode = "once") =>
   node(name, "n8n-nodes-base.executeWorkflow", 1.2, {
     workflowId: { __rl: true, mode: "id", value: workflowId },
     workflowInputs: { mappingMode: "defineBelow", value: {}, matchingColumns: [], schema: [] },
+    mode,
     options: {},
   });
 const callConvex = (name) => callWorkflow(name, CONVEX_CALL);
@@ -135,7 +140,88 @@ return {
 );
 
 // ---------------------------------------------------------------------------
-// lendloop-dispatcher: verify, claim, compose, route, write back (KTD14).
+// lendloop-deliver: one claim response in. Composes a channel-neutral message
+// (R21), runs the adapter for its destination, writes the result back (R29).
+// Used by the dispatcher and the daily overdue workflow.
+workflow(
+  DELIVER,
+  "lendloop-deliver",
+  [
+    subTrigger(),
+    code(
+      "Compose message",
+      `
+// Refused claims stop here: someone else has this attempt, or it is done.
+const claim = $input.first().json;
+if (!claim.granted) return [];
+const input = claim.input;
+const d = input.data;
+const day = (iso) =>
+  new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", {
+    weekday: "short", day: "numeric", month: "short", timeZone: "UTC",
+  });
+const tool = d.toolName ?? "a tool";
+const other = d.counterpartFirstName ?? "your neighbor";
+const dates = d.start ? \`\${day(d.start)} to \${day(d.end)}\` : "";
+const due = d.end ? day(d.end) : "the end date";
+const messages = {
+  loan_requested: [\`\${other} wants to borrow your \${tool}\`,
+    \`\${other} asked to borrow your \${tool} from \${dates}.\`, "Open LendLoop to approve or decline."],
+  loan_approved: [\`\${other} approved your request for the \${tool}\`,
+    \`You have the \${tool} booked from \${dates}.\`],
+  loan_declined: [\`Your request for the \${tool} was declined\`,
+    \`Your request for \${dates} was declined.\`],
+  loan_auto_declined: [\`Your request for the \${tool} was declined\`,
+    \`Someone else was approved for overlapping dates, so your request for \${dates} was declined.\`],
+  loan_cancelled: [\`A loan for the \${tool} was cancelled\`,
+    \`The loan for \${dates} is cancelled.\`],
+  loan_picked_up: [\`You picked up the \${tool}\`,
+    \`Please return it to \${other} by \${due}.\`],
+  loan_returned: [\`The \${tool} is back with \${other}\`, "Thanks for returning it."],
+  overdue_reminder: [\`The \${tool} was due back \${due}\`,
+    \`Please return the \${tool} to \${other} as soon as you can.\`],
+  tool_deleted: [\`The \${tool} is no longer listed\`,
+    "The owner removed it, so your request was declined."],
+  tool_removed_by_admin: d.start
+    ? [\`The \${tool} was removed by an admin\`, \`Your loan for \${dates} is cancelled.\`]
+    : [\`Your \${tool} listing was removed by an admin\`, "It no longer appears on LendLoop."],
+};
+const [subject, ...lines] = messages[input.template] ?? ["An update from LendLoop", "Open LendLoop to see what changed."];
+return [{ json: { ...input, message: { subject, lines } } }];
+`,
+    ),
+    node("Route by channel", "n8n-nodes-base.switch", 3.2, {
+      mode: "expression",
+      // Output 1 (Discord tickets) is wired in with the Discord adapter.
+      numberOutputs: 2,
+      output: "={{ $json.destination.email ? 0 : 1 }}",
+    }),
+    callWorkflow("Email adapter", ADAPTER_EMAIL),
+    code(
+      "Result request",
+      `
+const { deliveryId, attempt } = $("Compose message").first().json;
+const { delivered, errorCode } = $input.first().json;
+return [{
+  json: { method: "POST", path: "/n8n/deliveries/result", body: { deliveryId, attempt, delivered, errorCode } },
+}];
+`,
+    ),
+    callConvex("Write result"),
+  ],
+  [
+    ["When called by another workflow", "Compose message"],
+    ["Compose message", "Route by channel"],
+    ["Route by channel", "Email adapter", 0],
+    ["Email adapter", "Result request"],
+    ["Result request", "Write result"],
+  ],
+  // A failure here fails the calling workflow, which reports it.
+  { errorWorkflow: false },
+);
+
+// ---------------------------------------------------------------------------
+// lendloop-dispatcher: verify, answer 202, claim, deliver (KTD14).
 workflow(
   "llDispatcher0001",
   "lendloop-dispatcher",
@@ -222,66 +308,7 @@ return [{ json: { method: "POST", path: "/n8n/deliveries/claim", body: { deliver
 `,
     ),
     callConvex("Claim"),
-    code(
-      "Compose message",
-      `
-// Refused claims stop here: someone else has this attempt, or it is done.
-const claim = $input.first().json;
-if (!claim.granted) return [];
-const input = claim.input;
-const d = input.data;
-const day = (iso) =>
-  new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", {
-    weekday: "short", day: "numeric", month: "short", timeZone: "UTC",
-  });
-const tool = d.toolName ?? "a tool";
-const other = d.counterpartFirstName ?? "your neighbor";
-const dates = d.start ? \`\${day(d.start)} to \${day(d.end)}\` : "";
-const due = d.end ? day(d.end) : "the end date";
-const messages = {
-  loan_requested: [\`\${other} wants to borrow your \${tool}\`,
-    \`\${other} asked to borrow your \${tool} from \${dates}.\`, "Open LendLoop to approve or decline."],
-  loan_approved: [\`\${other} approved your request for the \${tool}\`,
-    \`You have the \${tool} booked from \${dates}.\`],
-  loan_declined: [\`Your request for the \${tool} was declined\`,
-    \`Your request for \${dates} was declined.\`],
-  loan_auto_declined: [\`Your request for the \${tool} was declined\`,
-    \`Someone else was approved for overlapping dates, so your request for \${dates} was declined.\`],
-  loan_cancelled: [\`A loan for the \${tool} was cancelled\`,
-    \`The loan for \${dates} is cancelled.\`],
-  loan_picked_up: [\`You picked up the \${tool}\`,
-    \`Please return it to \${other} by \${due}.\`],
-  loan_returned: [\`The \${tool} is back with \${other}\`, "Thanks for returning it."],
-  overdue_reminder: [\`The \${tool} was due back \${due}\`,
-    \`Please return the \${tool} to \${other} as soon as you can.\`],
-  tool_deleted: [\`The \${tool} is no longer listed\`,
-    "The owner removed it, so your request was declined."],
-  tool_removed_by_admin: d.start
-    ? [\`The \${tool} was removed by an admin\`, \`Your loan for \${dates} is cancelled.\`]
-    : [\`Your \${tool} listing was removed by an admin\`, "It no longer appears on LendLoop."],
-};
-const [subject, ...lines] = messages[input.template] ?? ["An update from LendLoop", "Open LendLoop to see what changed."];
-return [{ json: { ...input, message: { subject, lines } } }];
-`,
-    ),
-    node("Route by channel", "n8n-nodes-base.switch", 3.2, {
-      mode: "expression",
-      // Output 1 (Discord tickets) is wired in with the Discord adapter.
-      numberOutputs: 2,
-      output: "={{ $json.destination.email ? 0 : 1 }}",
-    }),
-    callWorkflow("Email adapter", ADAPTER_EMAIL),
-    code(
-      "Result request",
-      `
-const { deliveryId, attempt } = $("Compose message").first().json;
-const { delivered, errorCode } = $input.first().json;
-return [{
-  json: { method: "POST", path: "/n8n/deliveries/result", body: { deliveryId, attempt, delivered, errorCode } },
-}];
-`,
-    ),
-    callConvex("Write result"),
+    callWorkflow("Deliver", DELIVER),
   ],
   [
     ["Convex event", "Read raw request"],
@@ -292,11 +319,7 @@ return [{
     ["Valid?", "Reject 401", 1],
     ["Accept 202", "Claim request"],
     ["Claim request", "Claim"],
-    ["Claim", "Compose message"],
-    ["Compose message", "Route by channel"],
-    ["Route by channel", "Email adapter", 0],
-    ["Email adapter", "Result request"],
-    ["Result request", "Write result"],
+    ["Claim", "Deliver"],
   ],
 );
 
@@ -364,6 +387,42 @@ return [{ json: { delivered: false, errorCode: rejected ? "CHANNEL_REJECTED" : "
     ["Render email", "Send email"],
     ["Send email", "Delivered", 0],
     ["Send email", "Not delivered", 1],
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// lendloop-overdue-daily: one reminder per overdue loan per day (R27, AE6).
+// Convex decides what is overdue and grants each (loan, day) claim once, so
+// running this twice on the same day sends nothing new.
+workflow(
+  "llOverdueDaily01",
+  "lendloop-overdue-daily",
+  [
+    node("Every day at 09:00", "n8n-nodes-base.scheduleTrigger", 1.2, {
+      rule: { interval: [{ field: "days", triggerAtHour: 9 }] },
+    }),
+    node("Run now", "n8n-nodes-base.manualTrigger", 1, {}),
+    code("Overdue request", `return [{ json: { method: "GET", path: "/n8n/overdue-loans" } }];`),
+    // One item per overdue loan; no items when nothing is overdue.
+    callConvex("Overdue loans"),
+    code(
+      "Reminder claim request",
+      `
+const { loanId, date } = $json;
+return { json: { method: "POST", path: "/n8n/reminders/claim", body: { loanId, date } } };
+`,
+      "runOnceForEachItem",
+    ),
+    callConvex("Claim reminders"),
+    callWorkflow("Deliver each", DELIVER, "each"),
+  ],
+  [
+    ["Every day at 09:00", "Overdue request"],
+    ["Run now", "Overdue request"],
+    ["Overdue request", "Overdue loans"],
+    ["Overdue loans", "Reminder claim request"],
+    ["Reminder claim request", "Claim reminders"],
+    ["Claim reminders", "Deliver each"],
   ],
 );
 

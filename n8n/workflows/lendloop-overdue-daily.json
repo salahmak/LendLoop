@@ -1,0 +1,215 @@
+{
+  "id": "llOverdueDaily01",
+  "name": "lendloop-overdue-daily",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "name": "Every day at 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "id": "a2e053c0-c462-9ce2-882f-0fdec663a42b",
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {},
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "id": "c3bb593b-6fa1-77eb-3509-ab1f62df8767",
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: { method: \"GET\", path: \"/n8n/overdue-loans\" } }];"
+      },
+      "name": "Overdue request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "84ac31f1-90c9-2514-e3c5-bc558e7d87a4",
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "llConvexCall0001"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "name": "Overdue loans",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "id": "3bf7c15b-e164-600a-8d74-a0df7a6a9792",
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const { loanId, date } = $json;\nreturn { json: { method: \"POST\", path: \"/n8n/reminders/claim\", body: { loanId, date } } };"
+      },
+      "name": "Reminder claim request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "0567e1b2-710e-190d-01fa-0a99d36086ed",
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "llConvexCall0001"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "name": "Claim reminders",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "id": "f51ee12d-c995-3769-cc83-0c8b4ec5f491",
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "llDeliver0000001"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "mode": "each",
+        "options": {}
+      },
+      "name": "Deliver each",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "id": "29bccfc5-f2ce-a417-62e5-c8e00449a023",
+      "position": [
+        1320,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Every day at 09:00": {
+      "main": [
+        [
+          {
+            "node": "Overdue request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Overdue request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Overdue request": {
+      "main": [
+        [
+          {
+            "node": "Overdue loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Overdue loans": {
+      "main": [
+        [
+          {
+            "node": "Reminder claim request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reminder claim request": {
+      "main": [
+        [
+          {
+            "node": "Claim reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim reminders": {
+      "main": [
+        [
+          {
+            "node": "Deliver each",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "llErrorHandler01"
+  },
+  "pinData": {},
+  "tags": []
+}

@@ -1,0 +1,175 @@
+{
+  "id": "llDeliver0000001",
+  "name": "lendloop-deliver",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "name": "When called by another workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "id": "b08cc9a8-817a-ed12-c390-15c8a0c45a77",
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Refused claims stop here: someone else has this attempt, or it is done.\nconst claim = $input.first().json;\nif (!claim.granted) return [];\nconst input = claim.input;\nconst d = input.data;\nconst day = (iso) =>\n  new Date(iso + \"T00:00:00Z\").toLocaleDateString(\"en-GB\", {\n    weekday: \"short\", day: \"numeric\", month: \"short\", timeZone: \"UTC\",\n  });\nconst tool = d.toolName ?? \"a tool\";\nconst other = d.counterpartFirstName ?? \"your neighbor\";\nconst dates = d.start ? `${day(d.start)} to ${day(d.end)}` : \"\";\nconst due = d.end ? day(d.end) : \"the end date\";\nconst messages = {\n  loan_requested: [`${other} wants to borrow your ${tool}`,\n    `${other} asked to borrow your ${tool} from ${dates}.`, \"Open LendLoop to approve or decline.\"],\n  loan_approved: [`${other} approved your request for the ${tool}`,\n    `You have the ${tool} booked from ${dates}.`],\n  loan_declined: [`Your request for the ${tool} was declined`,\n    `Your request for ${dates} was declined.`],\n  loan_auto_declined: [`Your request for the ${tool} was declined`,\n    `Someone else was approved for overlapping dates, so your request for ${dates} was declined.`],\n  loan_cancelled: [`A loan for the ${tool} was cancelled`,\n    `The loan for ${dates} is cancelled.`],\n  loan_picked_up: [`You picked up the ${tool}`,\n    `Please return it to ${other} by ${due}.`],\n  loan_returned: [`The ${tool} is back with ${other}`, \"Thanks for returning it.\"],\n  overdue_reminder: [`The ${tool} was due back ${due}`,\n    `Please return the ${tool} to ${other} as soon as you can.`],\n  tool_deleted: [`The ${tool} is no longer listed`,\n    \"The owner removed it, so your request was declined.\"],\n  tool_removed_by_admin: d.start\n    ? [`The ${tool} was removed by an admin`, `Your loan for ${dates} is cancelled.`]\n    : [`Your ${tool} listing was removed by an admin`, \"It no longer appears on LendLoop.\"],\n};\nconst [subject, ...lines] = messages[input.template] ?? [\"An update from LendLoop\", \"Open LendLoop to see what changed.\"];\nreturn [{ json: { ...input, message: { subject, lines } } }];"
+      },
+      "name": "Compose message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "59c5592a-7657-4dfe-82f0-53bc3a420122",
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.destination.email ? 0 : 1 }}"
+      },
+      "name": "Route by channel",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "id": "b5ac3d61-42c4-0cfb-093f-7dc65373c611",
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "llAdapterEmail01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "name": "Email adapter",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "id": "aa977f1e-d527-63ce-ee01-cadf0cddbb2a",
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const { deliveryId, attempt } = $(\"Compose message\").first().json;\nconst { delivered, errorCode } = $input.first().json;\nreturn [{\n  json: { method: \"POST\", path: \"/n8n/deliveries/result\", body: { deliveryId, attempt, delivered, errorCode } },\n}];"
+      },
+      "name": "Result request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "432f374b-e13d-6f69-6c12-b2b627b89a99",
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "llConvexCall0001"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "mode": "once",
+        "options": {}
+      },
+      "name": "Write result",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "id": "412dd877-b489-be38-bd35-d78fd1cb2bd4",
+      "position": [
+        1100,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "When called by another workflow": {
+      "main": [
+        [
+          {
+            "node": "Compose message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose message": {
+      "main": [
+        [
+          {
+            "node": "Route by channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by channel": {
+      "main": [
+        [
+          {
+            "node": "Email adapter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email adapter": {
+      "main": [
+        [
+          {
+            "node": "Result request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Result request": {
+      "main": [
+        [
+          {
+            "node": "Write result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}
