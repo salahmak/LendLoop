@@ -1,0 +1,143 @@
+# LendLoop local stack. Start with:  npm run init-secrets && docker compose up --build
+# Every published port binds to 127.0.0.1 only: Docker publishes on 0.0.0.0 by
+# default and bypasses host firewalls, which would expose n8n and Convex to the LAN.
+name: lendloop
+
+x-convex-instance: &convex-instance
+  INSTANCE_NAME: ${CONVEX_INSTANCE_NAME:?run npm run init-secrets}
+  INSTANCE_SECRET: ${CONVEX_INSTANCE_SECRET:?run npm run init-secrets}
+
+services:
+  convex-backend:
+    image: ghcr.io/convex/convex-backend:${CONVEX_BACKEND_TAG:-3d585751a2de8c9066dc3fc5ac18340c1ef48810}
+    stop_grace_period: 10s
+    stop_signal: SIGINT
+    ports:
+      - "127.0.0.1:3210:3210" # client API (browser)
+      - "127.0.0.1:3211:3211" # HTTP actions (n8n calls these on the compose network)
+    volumes:
+      - convex-data:/convex/data
+    environment:
+      <<: *convex-instance
+      CONVEX_CLOUD_ORIGIN: http://127.0.0.1:3210
+      CONVEX_SITE_ORIGIN: http://127.0.0.1:3211
+      DISABLE_BEACON: "true"
+      DOCUMENT_RETENTION_DELAY: "172800"
+      RUST_LOG: ${CONVEX_RUST_LOG:-info}
+    healthcheck:
+      test: curl -f http://localhost:3210/version
+      interval: 5s
+      start_period: 10s
+
+  convex-dashboard:
+    image: ghcr.io/convex/convex-dashboard:${CONVEX_DASHBOARD_TAG:-3d585751a2de8c9066dc3fc5ac18340c1ef48810}
+    stop_grace_period: 10s
+    stop_signal: SIGINT
+    ports:
+      - "127.0.0.1:6791:6791"
+    environment:
+      NEXT_PUBLIC_DEPLOYMENT_URL: http://127.0.0.1:3210
+    depends_on:
+      convex-backend:
+        condition: service_healthy
+
+  # One-shot: derives the deployment admin key from the instance secret and
+  # writes it to a volume only the init jobs mount. It never leaves the network.
+  convex-admin-key:
+    image: ghcr.io/convex/convex-backend:${CONVEX_BACKEND_TAG:-3d585751a2de8c9066dc3fc5ac18340c1ef48810}
+    environment:
+      <<: *convex-instance
+    entrypoint: ["/bin/sh", "-c", "./generate_key \"$$INSTANCE_NAME\" \"$$INSTANCE_SECRET\" > /keys/admin_key"]
+    volumes:
+      - convex-keys:/keys
+
+  # One-shot: pushes Convex env vars, deploys functions, seeds demo data.
+  convex-init:
+    build:
+      context: .
+      dockerfile: docker/convex-init.Dockerfile
+    environment:
+      CONVEX_SELF_HOSTED_URL: http://convex-backend:3210
+      CLERK_JWT_ISSUER_DOMAIN: ${CLERK_JWT_ISSUER_DOMAIN:?set it in .env (see README)}
+      APP_TIME_ZONE: ${APP_TIME_ZONE:-UTC}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      DEMO_MODE: ${DEMO_MODE:-false}
+      CONVEX_TO_N8N_SECRET: ${CONVEX_TO_N8N_SECRET:?run npm run init-secrets}
+      N8N_TO_CONVEX_SECRET: ${N8N_TO_CONVEX_SECRET:?run npm run init-secrets}
+      DISCORD_URL_KEY: ${DISCORD_URL_KEY:?run npm run init-secrets}
+      N8N_WEBHOOK_URL: http://n8n:5678/webhook/lendloop-events
+    volumes:
+      - convex-keys:/keys:ro
+    depends_on:
+      convex-backend:
+        condition: service_healthy
+      convex-admin-key:
+        condition: service_completed_successfully
+
+  # One-shot: imports credentials and workflows into n8n's database, then
+  # publishes them. Runs before n8n starts because CLI imports do not reach a
+  # running server.
+  n8n-init:
+    image: n8nio/n8n:${N8N_TAG:-2.48.8}
+    entrypoint: ["/bin/sh", "/repo-n8n/init/init.sh"]
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?run npm run init-secrets}
+      CONVEX_TO_N8N_SECRET: ${CONVEX_TO_N8N_SECRET:?run npm run init-secrets}
+      N8N_TO_CONVEX_SECRET: ${N8N_TO_CONVEX_SECRET:?run npm run init-secrets}
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./n8n:/repo-n8n:ro
+    depends_on:
+      convex-init:
+        condition: service_completed_successfully
+
+  n8n:
+    image: n8nio/n8n:${N8N_TAG:-2.48.8}
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?run npm run init-secrets}
+      N8N_HOST: 127.0.0.1
+      N8N_SECURE_COOKIE: "false"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      # Code nodes may load crypto (HMAC compare) but nothing else, and cannot read env.
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "true"
+      # Run history is kept 7 days, then pruned.
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "168"
+      GENERIC_TIMEZONE: ${APP_TIME_ZONE:-UTC}
+      TZ: ${APP_TIME_ZONE:-UTC}
+      LENDLOOP_CONVEX_SITE_URL: http://convex-backend:3211
+    volumes:
+      - n8n-data:/home/node/.n8n
+    depends_on:
+      n8n-init:
+        condition: service_completed_successfully
+
+  mailpit:
+    image: axllent/mailpit:${MAILPIT_TAG:-v1.34.0}
+    ports:
+      - "127.0.0.1:8025:8025" # web inbox; SMTP (1025) stays on the compose network
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+      args:
+        NEXT_PUBLIC_CONVEX_URL: http://127.0.0.1:3210
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:?set it in .env (see README)}
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:?set it in .env (see README)}
+      CONVEX_INTERNAL_URL: http://convex-backend:3210
+    depends_on:
+      convex-init:
+        condition: service_completed_successfully
+
+volumes:
+  convex-data:
+  convex-keys:
+  n8n-data:
