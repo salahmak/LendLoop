@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eaf3fa"/><stop offset="1" stop-color="#cfe1ef"/></linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3f86cf"/><stop offset="1" stop-color="#245b9a"/></linearGradient>
+  </defs>
+  <rect width="1200" height="900" fill="url(#bg)"/>
+  <circle cx="560" cy="460" r="340" fill="#fff" opacity=".45"/>
+  <ellipse cx="560" cy="770" rx="360" ry="28" fill="#1b3550" opacity=".15"/>
+  <!-- water spray -->
+  <path d="M960 300 L1120 150 M965 305 L1140 200 M955 295 L1080 120 M968 312 L1150 250" stroke="#7cc4f2" stroke-width="8" stroke-linecap="round" opacity=".8"/>
+  <circle cx="1100" cy="110" r="9" fill="#7cc4f2"/><circle cx="1150" cy="170" r="7" fill="#7cc4f2"/><circle cx="1165" cy="230" r="8" fill="#7cc4f2"/>
+  <!-- hose -->
+  <path d="M680 600 C800 720 920 700 860 560" fill="none" stroke="#2f3640" stroke-width="16" stroke-linecap="round"/>
+  <!-- handle -->
+  <path d="M640 330 V170 H500" fill="none" stroke="#9aa4ae" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- body -->
+  <rect x="380" y="300" width="300" height="400" rx="54" fill="url(#body)"/>
+  <rect x="410" y="330" width="40" height="320" rx="20" fill="#fff" opacity=".18"/>
+  <circle cx="530" cy="440" r="56" fill="#f5c400"/>
+  <circle cx="530" cy="440" r="22" fill="#2f3640"/>
+  <rect x="470" y="560" width="120" height="70" rx="16" fill="#1b3f6b"/>
+  <!-- wheels -->
+  <circle cx="640" cy="700" r="72" fill="#2f3640"/>
+  <circle cx="640" cy="700" r="28" fill="#9aa4ae"/>
+  <rect x="380" y="690" width="90" height="50" rx="14" fill="#2f3640"/>
+  <!-- lance -->
+  <path d="M800 560 L980 290" stroke="#9aa4ae" stroke-width="18" stroke-linecap="round"/>
+  <path d="M760 520 L860 530 L820 640 L770 640 Z" fill="#f5c400" stroke="#d6a800" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M790 600 l-30 60" stroke="#2f3640" stroke-width="22" stroke-linecap="round"/>
+</svg>

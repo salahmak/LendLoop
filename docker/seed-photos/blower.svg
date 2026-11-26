@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf1df"/><stop offset="1" stop-color="#efdcbc"/></linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b5d957"/><stop offset="1" stop-color="#7fa82b"/></linearGradient>
+    <linearGradient id="tube" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a535e"/><stop offset="1" stop-color="#2a3038"/></linearGradient>
+    <path id="leaf" d="M0 -30 C24 -18 24 18 0 30 C-24 18 -24 -18 0 -30 Z"/>
+  </defs>
+  <rect width="1200" height="900" fill="url(#bg)"/>
+  <circle cx="640" cy="430" r="340" fill="#fff" opacity=".45"/>
+  <ellipse cx="660" cy="760" rx="340" ry="28" fill="#5a4320" opacity=".15"/>
+  <!-- air and leaves -->
+  <path d="M150 640 C110 620 90 600 60 610 M160 690 C110 700 90 690 50 700 M180 600 C150 560 120 560 90 540" fill="none" stroke="#c9b48c" stroke-width="7" stroke-linecap="round"/>
+  <use href="#leaf" transform="translate(90 560) rotate(40)" fill="#e0782d"/>
+  <use href="#leaf" transform="translate(60 690) rotate(-30) scale(.8)" fill="#c8402b"/>
+  <use href="#leaf" transform="translate(140 760) rotate(70) scale(.9)" fill="#e8a93a"/>
+  <use href="#leaf" transform="translate(200 520) rotate(-60) scale(.7)" fill="#c8402b"/>
+  <!-- tube -->
+  <path d="M600 520 L200 660 L210 690 L610 590 Z" fill="url(#tube)"/>
+  <rect x="180" y="640" width="40" height="64" rx="10" transform="rotate(-17 200 672)" fill="#7fa82b"/>
+  <!-- body -->
+  <path d="M560 420 C560 360 610 340 680 340 H820 C880 340 910 380 910 440 V560 C910 600 880 620 840 620 H600 C570 620 560 600 560 570 Z" fill="url(#body)"/>
+  <rect x="600" y="360" width="240" height="22" rx="11" fill="#fff" opacity=".35"/>
+  <circle cx="660" cy="500" r="54" fill="#5f7f1f"/>
+  <circle cx="660" cy="500" r="40" fill="none" stroke="#2f3640" stroke-width="6" stroke-dasharray="10 8"/>
+  <!-- handle -->
+  <path d="M690 345 C700 210 880 210 880 345" fill="none" stroke="#2f3640" stroke-width="40" stroke-linecap="round"/>
+  <!-- battery -->
+  <rect x="740" y="600" width="200" height="110" rx="20" fill="#2f3640"/>
+  <rect x="760" y="616" width="160" height="20" rx="10" fill="#4a535e"/>
+  <circle cx="790" cy="675" r="7" fill="#7fd36b"/><circle cx="814" cy="675" r="7" fill="#7fd36b"/><circle cx="838" cy="675" r="7" fill="#4a535e"/>
+</svg>

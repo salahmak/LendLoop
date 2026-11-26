@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef6e7"/><stop offset="1" stop-color="#d4e7c4"/></linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5cbf68"/><stop offset="1" stop-color="#2e8a3d"/></linearGradient>
+  </defs>
+  <rect width="1200" height="900" fill="url(#bg)"/>
+  <circle cx="600" cy="450" r="340" fill="#fff" opacity=".45"/>
+  <g transform="translate(-70 20)">
+  <ellipse cx="600" cy="690" rx="420" ry="26" fill="#244a1c" opacity=".14"/>
+  <!-- cord -->
+  <path d="M1000 520 C1080 600 960 690 1060 780" fill="none" stroke="#f08a24" stroke-width="14" stroke-linecap="round"/>
+  <!-- blade -->
+  <line x1="130" y1="470" x2="640" y2="470" stroke="#8d97a2" stroke-width="80" stroke-dasharray="12 16"/>
+  <rect x="120" y="452" width="540" height="36" rx="18" fill="#c3cad1"/>
+  <rect x="120" y="458" width="540" height="10" rx="5" fill="#eef1f4"/>
+  <!-- body -->
+  <path d="M600 410 H900 C960 410 1000 450 1000 500 C1000 540 970 560 930 560 H600 Z" fill="url(#body)"/>
+  <rect x="580" y="420" width="60" height="140" rx="14" fill="#2f3640"/>
+  <path d="M760 470 h120 M760 500 h120" stroke="#246b30" stroke-width="10" stroke-linecap="round"/>
+  <!-- handles -->
+  <path d="M650 420 C650 260 820 260 830 410" fill="none" stroke="#2f3640" stroke-width="40" stroke-linecap="round"/>
+  <path d="M920 412 C960 330 1080 360 1060 470 C1050 520 1010 530 990 520" fill="none" stroke="#2f3640" stroke-width="40" stroke-linecap="round"/>
+  <path d="M690 330 C720 300 770 300 790 330" fill="none" stroke="#4a535e" stroke-width="10" stroke-linecap="round"/>
+  </g>
+</svg>

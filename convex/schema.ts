@@ -63,6 +63,8 @@ export default defineSchema({
     isDefault: v.boolean(),
     /** Set once the demo seed has run, so the seed is idempotent. */
     seededAt: v.optional(v.number()),
+    /** Set once the demo tools got their illustrations, so a removed one stays removed. */
+    seedPhotosAt: v.optional(v.number()),
   })
     .index("by_slug", ["slug"])
     .index("by_default", ["isDefault"]),

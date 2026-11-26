@@ -169,3 +169,32 @@ export const run = internalMutation({
     return "seeded";
   },
 });
+
+/**
+ * Gives the demo tools their illustrations, once per deployment: convex-init
+ * uploads docker/seed-photos/<key>.jpg as `seed/<key>.jpg` just before
+ * (scripts/seed-photos.mts). Also covers a deployment seeded before
+ * photos existed.
+ */
+export const linkPhotos = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    if (process.env.DEMO_MODE !== "true") return "demo mode off";
+    const neighborhood = await getOrCreateDefaultNeighborhood(ctx);
+    if (neighborhood.seededAt === undefined) return "not seeded";
+    if (neighborhood.seedPhotosAt !== undefined) return "already linked";
+
+    const tools = await ctx.db
+      .query("tools")
+      .withIndex("by_neighborhood", (q) => q.eq("neighborhoodId", neighborhood._id))
+      .collect();
+    for (const tool of tools) {
+      const seed = SEED_TOOLS.find((s) => s.name === tool.name);
+      if (!seed || tool.photoKey || tool.deletedAt !== undefined) continue;
+      if (!(await ctx.db.get(tool.ownerId))?.isSeed) continue;
+      await ctx.db.patch(tool._id, { photoKey: `seed/${seed.key}.jpg` });
+    }
+    await ctx.db.patch(neighborhood._id, { seedPhotosAt: Date.now() });
+    return "linked";
+  },
+});

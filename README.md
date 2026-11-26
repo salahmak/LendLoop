@@ -67,7 +67,7 @@ The first start takes a few minutes. One-shot containers deploy the Convex funct
 
 ## Demo walkthrough
 
-Demo mode (on by default) seeds a neighborhood with tools, six members, and one loan that is already overdue. Three of the members are yours to sign in as. On the app's sign-up page, use one of these emails, the matching first name, and the verification code **424242** (Clerk's fixed code for `+clerk_test` addresses; no email is sent):
+Demo mode (on by default) seeds a neighborhood with tools (each with an illustration uploaded to MinIO, drawn for this demo in `docker/seed-photos/`), six members, and one loan that is already overdue. Three of the members are yours to sign in as. On the app's sign-up page, use one of these emails, the matching first name, and the verification code **424242** (Clerk's fixed code for `+clerk_test` addresses; no email is sent):
 
 | Role     | Email                          | First name |
 | -------- | ------------------------------ | ---------- |
@@ -132,7 +132,7 @@ flowchart TB
   B -->|127.0.0.1:8025| MP[mailpit UI]
   B -->|127.0.0.1:5678| N8N[n8n editor]
   B -->|127.0.0.1:9000, presigned PUT/GET| S3[minio: photo bucket]
-  CI[convex-init: deploy, env, bucket, seed] --> CB
+  CI[convex-init: deploy, env, bucket, seed, seed photos] --> CB
   CB -->|minio:9000, signed HEAD/DELETE| S3
   WEB -->|convex-backend:3210| CB
   CB -->|http://n8n:5678/webhook, signed| N8N

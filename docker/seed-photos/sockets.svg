@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef0f4"/><stop offset="1" stop-color="#d9dde5"/></linearGradient>
+    <radialGradient id="chrome" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#c3cad1"/><stop offset="1" stop-color="#7c8691"/></radialGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef1f4"/><stop offset="1" stop-color="#8d97a2"/></linearGradient>
+    <g id="sock">
+      <circle r="40" fill="url(#chrome)"/>
+      <circle r="29" fill="#3a424d"/>
+      <polygon points="17,0 8.5,14.7 -8.5,14.7 -17,0 -8.5,-14.7 8.5,-14.7" fill="#15191f"/>
+    </g>
+  </defs>
+  <rect width="1200" height="900" fill="url(#bg)"/>
+  <ellipse cx="600" cy="745" rx="420" ry="30" fill="#1f2633" opacity=".16"/>
+  <!-- case -->
+  <rect x="180" y="190" width="840" height="540" rx="40" fill="#c8372d"/>
+  <rect x="180" y="190" width="840" height="20" rx="10" fill="#e25a4d"/>
+  <rect x="215" y="225" width="770" height="470" rx="24" fill="#2b313a"/>
+  <!-- sockets, two rows growing in size -->
+  <use href="#sock" transform="translate(280 310) scale(.7)"/>
+  <use href="#sock" transform="translate(360 310) scale(.78)"/>
+  <use href="#sock" transform="translate(448 310) scale(.86)"/>
+  <use href="#sock" transform="translate(545 310) scale(.94)"/>
+  <use href="#sock" transform="translate(650 310) scale(1.02)"/>
+  <use href="#sock" transform="translate(762 310) scale(1.1)"/>
+  <use href="#sock" transform="translate(882 310) scale(1.18)"/>
+  <use href="#sock" transform="translate(290 450) scale(.9)"/>
+  <use href="#sock" transform="translate(395 450) scale(1)"/>
+  <use href="#sock" transform="translate(510 450) scale(1.1)"/>
+  <use href="#sock" transform="translate(635 450) scale(1.2)"/>
+  <use href="#sock" transform="translate(770 450) scale(1.3)"/>
+  <rect x="855" y="410" width="100" height="80" rx="14" fill="#3a424d"/>
+  <rect x="872" y="425" width="66" height="50" rx="8" fill="url(#bar)"/>
+  <!-- ratchet -->
+  <rect x="300" y="585" width="520" height="44" rx="22" fill="url(#bar)"/>
+  <rect x="560" y="589" width="250" height="36" rx="18" fill="#c8372d"/>
+  <circle cx="290" cy="607" r="52" fill="url(#chrome)"/>
+  <circle cx="290" cy="607" r="20" fill="#3a424d"/>
+  <rect x="280" y="597" width="20" height="20" fill="#7c8691"/>
+</svg>

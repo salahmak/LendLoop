@@ -28,5 +28,10 @@ npx convex run photos:ensureBucket
 if [ -f convex/seed.ts ]; then
   echo "convex-init: seeding demo data"
   npx convex run seed:run
+  if [ "${DEMO_MODE:-}" = "true" ]; then
+    echo "convex-init: uploading the demo tools' illustrations"
+    npx tsx scripts/seed-photos.mts
+    npx convex run seed:linkPhotos
+  fi
 fi
 echo "convex-init: done"
