@@ -4,9 +4,10 @@ import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useRef } from "react";
 import { api } from "@/convex/_generated/api";
-import { MAX_PHOTO_BYTES } from "@/convex/lib/photos";
+import { MAX_PHOTO_BYTES, MAX_PHOTOS } from "@/convex/lib/photos";
 import { ErrorAlert } from "./bits";
 import { UserError } from "./errors";
+import { plural } from "./format";
 import { Icon } from "./Icon";
 import { useToast } from "./Toast";
 import { ToolImage } from "./ToolImage";
@@ -14,28 +15,49 @@ import { useRun } from "./useRun";
 
 type Tool = NonNullable<FunctionReturnType<typeof api.tools.getTool>>;
 
-const MAX_SIDE = 1600;
+/** Longest side and JPEG quality of the photo, and of its thumbnail for lists. */
+const FULL = { maxSide: 1600, quality: 0.85 };
+const THUMB = { maxSide: 600, quality: 0.8 };
 
-/**
- * Re-encodes the photo in the browser before it leaves the device: drops the
- * EXIF data (GPS position, camera serial), applies the camera's rotation and
- * shrinks it to at most 1600 px on the longest side.
- */
-async function toJpeg(file: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => {
-    throw new UserError("We couldn't read that image. Try a JPEG or PNG photo.");
-  });
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+/** Draws the image at most `maxSide` px on its longest side and encodes a JPEG. */
+async function encode(bitmap: ImageBitmap, { maxSide, quality }: typeof FULL): Promise<Blob> {
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
   canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.85));
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", quality));
   if (!blob) throw new UserError("We couldn't prepare that image. Try another photo.");
   if (blob.size > MAX_PHOTO_BYTES)
     throw new UserError("That photo is too large, even after resizing.");
   return blob;
+}
+
+/**
+ * Re-encodes the photo in the browser before it leaves the device: drops the
+ * EXIF data (GPS position, camera serial) and applies the camera's rotation.
+ * Makes two sizes: the photo (1600 px) and a thumbnail (600 px) for lists, so
+ * a list never downloads the full photo.
+ */
+async function prepare(file: File) {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => {
+    throw new UserError("We couldn't read that image. Try a JPEG or PNG photo.");
+  });
+  try {
+    return { full: await encode(bitmap, FULL), thumb: await encode(bitmap, THUMB) };
+  } finally {
+    bitmap.close();
+  }
+}
+
+async function put(url: string, body: Blob) {
+  // Straight to the bucket: the bytes never pass through Convex or Next.js.
+  const res = await fetch(url, {
+    method: "PUT",
+    headers: { "Content-Type": "image/jpeg" },
+    body,
+  }).catch(() => null);
+  if (!res?.ok) throw new UserError("The upload didn't go through. Try again.");
 }
 
 /** The owner's photo controls on the edit page (ADR 0007). */
@@ -43,93 +65,119 @@ export function PhotoEditor({ tool }: { tool: Tool }) {
   const startUpload = useMutation(api.photos.startUpload);
   const finishUpload = useMutation(api.photos.finishUpload);
   const removePhoto = useMutation(api.photos.removePhoto);
+  const setCoverPhoto = useMutation(api.photos.setCoverPhoto);
   const setMembersOnly = useMutation(api.photos.setPhotoMembersOnly);
   const toast = useToast();
   const { run, busy, error } = useRun();
   const picker = useRef<HTMLInputElement>(null);
   const toolId = tool._id;
+  const room = MAX_PHOTOS - tool.photos.length;
 
-  const upload = (file: File) =>
+  const upload = (files: File[]) =>
     run(
       async () => {
-        const photo = await toJpeg(file);
-        const { key, uploadUrl } = await startUpload({ toolId, size: photo.size });
-        // Straight to the bucket: the bytes never pass through Convex or Next.js.
-        const put = await fetch(uploadUrl, {
-          method: "PUT",
-          headers: { "Content-Type": "image/jpeg" },
-          body: photo,
-        }).catch(() => null);
-        if (!put?.ok) throw new UserError("The upload didn't go through. Try again.");
-        await finishUpload({ toolId, key });
+        for (const file of files) {
+          const { full, thumb } = await prepare(file);
+          const urls = await startUpload({ toolId, size: full.size, thumbSize: thumb.size });
+          await Promise.all([put(urls.uploadUrl, full), put(urls.thumbUploadUrl, thumb)]);
+          await finishUpload({ toolId, photo: urls.photo });
+        }
       },
-      () => toast("Photo saved."),
+      () => toast(files.length === 1 ? "Photo added." : `${files.length} photos added.`),
     );
 
   return (
-    <section className="pad photo-editor" aria-label="Photo">
-      <span className="tile">
-        <ToolImage category={tool.category} photoUrl={tool.photoUrl} eager />
-      </span>
-      <div className="photo-controls">
-        {error && <ErrorAlert title="We couldn't update the photo" message={error} />}
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            disabled={busy}
-            onClick={() => picker.current?.click()}
-          >
-            <Icon name="plus" />
-            {tool.photoUrl ? "Replace photo" : "Add a photo"}
-          </button>
-          {tool.photoUrl && (
+    <section className="pad photo-editor" aria-label="Photos">
+      {error && <ErrorAlert title="We couldn't update the photos" message={error} />}
+      <ul className="photo-grid">
+        {tool.photos.map((photo, i) => (
+          <li key={photo.id}>
+            <span className="tile">
+              <ToolImage category={tool.category} photoUrl={photo.thumb} />
+              {i === 0 && <span className="badge">Cover</span>}
+            </span>
+            <span className="photo-actions">
+              {i > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-quiet btn-sm"
+                  disabled={busy}
+                  aria-label={`Make photo ${i + 1} the cover`}
+                  onClick={() =>
+                    run(
+                      () => setCoverPhoto({ toolId, photo: photo.id }),
+                      () => toast("Cover photo changed."),
+                    )
+                  }
+                >
+                  Make cover
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-quiet btn-sm danger"
+                disabled={busy}
+                aria-label={`Remove photo ${i + 1}`}
+                onClick={() =>
+                  run(
+                    () => removePhoto({ toolId, photo: photo.id }),
+                    () => toast("Photo removed."),
+                  )
+                }
+              >
+                Remove
+              </button>
+            </span>
+          </li>
+        ))}
+        {room > 0 && (
+          <li>
             <button
               type="button"
-              className="btn btn-quiet btn-sm danger"
+              className="tile photo-add"
               disabled={busy}
-              onClick={() =>
-                run(
-                  () => removePhoto({ toolId }),
-                  () => toast("Photo removed."),
-                )
-              }
+              onClick={() => picker.current?.click()}
             >
-              Remove
+              <Icon name="plus" />
+              {busy ? "Uploading…" : "Add photos"}
             </button>
-          )}
-        </div>
-        <input
-          ref={picker}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) void upload(file);
-          }}
-        />
-        <label className="switch-label" style={{ justifyContent: "space-between" }}>
-          Show the photo on the public page
-          <span className="switch">
-            <input
-              type="checkbox"
-              checked={!tool.photoMembersOnly}
-              disabled={busy}
-              onChange={(e) => {
-                const membersOnly = !e.target.checked;
-                void run(() => setMembersOnly({ toolId, membersOnly }));
-              }}
-            />
-            <span />
-          </span>
-        </label>
-        <p className="small muted">
-          Location and camera details are removed before upload. Public photos can be seen by
-          anyone, so keep house numbers, faces and car plates out of the shot.
-        </p>
-      </div>
+          </li>
+        )}
+      </ul>
+      <input
+        ref={picker}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []).slice(0, room);
+          e.target.value = "";
+          if (files.length > 0) void upload(files);
+        }}
+      />
+      <p className="small muted">
+        {plural(tool.photos.length, "photo")} of {MAX_PHOTOS}. The cover is the one shown in lists.
+      </p>
+      <label className="switch-label" style={{ justifyContent: "space-between" }}>
+        Show the cover photo on the public page
+        <span className="switch">
+          <input
+            type="checkbox"
+            checked={!tool.photoMembersOnly}
+            disabled={busy}
+            onChange={(e) => {
+              const membersOnly = !e.target.checked;
+              void run(() => setMembersOnly({ toolId, membersOnly }));
+            }}
+          />
+          <span />
+        </span>
+      </label>
+      <p className="small muted">
+        Location and camera details are removed before upload. The other photos are for members
+        only. Keep house numbers, faces and car plates out of the shot.
+      </p>
     </section>
   );
 }

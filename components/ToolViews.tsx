@@ -5,6 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
+import { useMe } from "@/app/ConvexClientProvider";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { CATEGORY_LABELS } from "@/convex/lib/categories";
@@ -14,7 +15,7 @@ import { clashingDays, DateRangePicker, type Selection } from "./DateRangePicker
 import { formatDate, formatRange, plural, rangeLength } from "./format";
 import { Icon } from "./Icon";
 import { PhotoEditor } from "./PhotoEditor";
-import { ToolImage } from "./ToolImage";
+import { PhotoGallery } from "./PhotoGallery";
 import { ConfirmSheet, Sheet } from "./Sheet";
 import { useToast } from "./Toast";
 import { ToolForm } from "./ToolForm";
@@ -26,8 +27,11 @@ function useToolId() {
   return useParams<{ toolId: string }>().toolId as Id<"tools">;
 }
 
+/** Waits for the member to be synced: the detail page reads it outside <AppShell> for its title. */
 function useTool() {
-  return useQuery(api.tools.getTool, { toolId: useToolId() });
+  const toolId = useToolId();
+  const ready = useMe().status === "ready";
+  return useQuery(api.tools.getTool, ready ? { toolId } : "skip");
 }
 
 function ToolGone() {
@@ -146,17 +150,12 @@ function ToolDetail() {
 
   return (
     <>
-      <div className="detail-hero">
-        <ToolImage category={tool.category} photoUrl={tool.photoUrl} eager />
-        {!tool.photoUrl &&
-          (tool.isMine ? (
-            <Link className="ph" href={`/tools/${tool._id}/edit`}>
-              Add a photo
-            </Link>
-          ) : (
-            <span className="ph">No photo yet</span>
-          ))}
-      </div>
+      <PhotoGallery
+        name={tool.name}
+        category={tool.category}
+        photos={tool.photos}
+        addHref={tool.isMine ? `/tools/${tool._id}/edit` : null}
+      />
       <section className="pad" style={{ display: "grid", gap: 10 }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <span className="badge">{CATEGORY_LABELS[tool.category]}</span>

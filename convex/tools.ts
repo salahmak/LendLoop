@@ -15,7 +15,7 @@ import { recordEvent } from "./lib/events";
 import { bookedLoans, changeLoan, loansWithStatus } from "./lib/loans";
 import { getActiveTool } from "./lib/tools";
 import { getDefaultNeighborhood, getMembership } from "./lib/neighborhoods";
-import { dropPhoto, photoPath } from "./lib/photos";
+import { coverThumb, dropPhotos, photoViews } from "./lib/photos";
 
 const toolFields = {
   name: v.string(),
@@ -73,13 +73,14 @@ function toolView(t: Doc<"tools">) {
     category: t.category,
     condition: t.condition,
     description: t.description,
-    photoUrl: photoPath(t),
+    photoUrl: coverThumb(t),
+    photos: photoViews(t),
     photoMembersOnly: t.photoMembersOnly ?? false,
   };
 }
 
 /**
- * The public landing page list (R1): name and category, plus the photo unless
+ * The public landing page list (R1): name and category, plus the cover photo unless
  * its owner opted out (ADR 0007), for tools not out on loan right now.
  * Nothing about members or loans leaves here.
  */
@@ -96,7 +97,7 @@ export const publicAvailableTools = publicQuery({
         return {
           name: t.name,
           category: t.category,
-          photoUrl: t.photoMembersOnly ? null : photoPath(t),
+          photoUrl: t.photoMembersOnly ? null : coverThumb(t),
         };
       }),
     );
@@ -219,7 +220,7 @@ export const deleteTool = memberMutation({
       });
     }
     await ctx.db.patch(toolId, { deletedAt: Date.now() });
-    await dropPhoto(ctx, tool);
+    await dropPhotos(ctx, tool);
   },
 });
 
@@ -245,7 +246,7 @@ export const adminRemoveTool = adminMutation({
       deletedAt: Date.now(),
       removedByAdminId: ctx.user._id,
     });
-    await dropPhoto(ctx, tool);
+    await dropPhotos(ctx, tool);
     // The event without a loan is the owner's notice (KTD12).
     await recordEvent(ctx, {
       neighborhoodId: ctx.neighborhoodId,

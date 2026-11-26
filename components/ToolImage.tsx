@@ -5,16 +5,7 @@ import type { Category } from "@/convex/lib/categories";
 import { ToolArt } from "./Icon";
 
 /** The tool's photo when it has one; its line drawing otherwise, or if the photo fails to load. */
-export function ToolImage({
-  category,
-  photoUrl,
-  eager = false,
-}: {
-  category: Category;
-  photoUrl: string | null;
-  /** For the large photo at the top of a page, which shouldn't wait for lazy loading. */
-  eager?: boolean;
-}) {
+export function ToolImage({ category, photoUrl }: { category: Category; photoUrl: string | null }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (!photoUrl || failed === photoUrl) return <ToolArt category={category} />;
   return (
@@ -25,7 +16,7 @@ export function ToolImage({
       className="photo"
       src={photoUrl}
       alt=""
-      loading={eager ? "eager" : "lazy"}
+      loading="lazy"
       onError={() => setFailed(photoUrl)}
     />
   );

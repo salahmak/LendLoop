@@ -100,11 +100,14 @@ export default defineSchema({
     /** Soft delete: hidden from lists, loan history kept (R7). */
     deletedAt: v.optional(v.number()),
     removedByAdminId: v.optional(v.id("users")),
-    /** Object key of the current photo in the S3 bucket (ADR 0007). */
-    photoKey: v.optional(v.string()),
-    /** Key handed out for an upload in progress; only this key can become the photo. */
-    pendingPhotoKey: v.optional(v.string()),
-    /** Opt-out: the photo shows on the public page unless the owner hides it. */
+    /**
+     * Photo ids in display order, the cover first (ADR 0007). Each id is an
+     * object key without extension; see convex/lib/photos.ts.
+     */
+    photos: v.optional(v.array(v.string())),
+    /** Id handed out for an upload in progress; only this id can be added. */
+    pendingPhoto: v.optional(v.string()),
+    /** Opt-out: the cover photo shows on the public page unless the owner hides it. */
     photoMembersOnly: v.optional(v.boolean()),
   })
     .index("by_neighborhood", ["neighborhoodId"])

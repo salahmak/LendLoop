@@ -1,6 +1,7 @@
 /**
- * Uploads the demo tools' illustrations (docker/seed-photos/*.jpg) to the
- * photo bucket as seed/<name>.jpg, the keys `seed:linkPhotos` then links.
+ * Uploads the demo tools' illustrations (docker/seed-photos/*.jpg, each with
+ * its -thumb.jpg) to the photo bucket under seed/, the photos `seed:linkPhotos`
+ * then links.
  * convex-init runs it with tsx; uploading again overwrites the same objects.
  */
 import { readdirSync, readFileSync } from "node:fs";

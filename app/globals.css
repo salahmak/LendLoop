@@ -756,7 +756,7 @@ a.row:hover {
 /* ---------- detail ---------- */
 .detail-hero {
   aspect-ratio: 16 / 10;
-  max-height: 320px;
+  max-height: 420px;
   width: 100%;
   background: var(--surface);
   display: grid;
@@ -792,23 +792,150 @@ img.photo {
 .tile .badge {
   z-index: 1;
 }
+/* The tool page shows the whole photo over a blurred copy of it, never cropped. */
+.detail-hero img.backdrop {
+  filter: blur(24px) saturate(1.2);
+  transform: scale(1.15);
+  opacity: 0.7;
+}
+.hero-photo {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+img.photo.whole {
+  object-fit: contain;
+}
+.photo-strip {
+  display: flex;
+  gap: 8px;
+  padding: 10px 16px 0;
+  overflow-x: auto;
+}
+.photo-strip button {
+  flex: none;
+  width: 64px;
+  height: 48px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+  cursor: pointer;
+}
+.photo-strip button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.photo-strip img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+/* Full-screen photo viewer. */
+dialog.viewer {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #0b0d11;
+  color: #fff;
+}
+dialog.viewer::backdrop {
+  background: rgba(8, 10, 14, 0.8);
+}
+.viewer-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: auto;
+}
+.viewer-stage img {
+  flex: none; /* a zoomed photo must not shrink to fit */
+  margin: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  cursor: zoom-in;
+}
+.viewer-stage.zoomed img {
+  max-width: none;
+  max-height: none;
+  height: auto;
+  cursor: zoom-out;
+}
+.viewer-bar {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+}
+.viewer-btn {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border: 0;
+}
+.viewer-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+.viewer-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.viewer-nav.prev {
+  left: 12px;
+}
+.viewer-nav.next {
+  right: 12px;
+}
+/* The owner's photo grid on the edit page. */
 .photo-editor {
   display: grid;
-  grid-template-columns: minmax(120px, 200px) 1fr;
-  gap: 16px;
-  align-items: start;
+  gap: 12px;
+  max-width: 560px; /* lines up with the listing form below */
 }
-.photo-editor .tile {
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.photo-grid .tile {
   margin: 0;
 }
-.photo-controls {
-  display: grid;
-  gap: 12px;
+.photo-actions {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
 }
-@media (max-width: 480px) {
-  .photo-editor {
-    grid-template-columns: 1fr;
-  }
+.photo-actions .btn {
+  padding-inline: 6px;
+}
+.photo-add {
+  width: 100%;
+  border: 1.5px dashed var(--line-strong);
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  gap: 4px;
+  align-content: center;
+  cursor: pointer;
+}
+.photo-add .i {
+  width: 22px;
+  height: 22px;
 }
 .detail-hero .ph {
   position: absolute;

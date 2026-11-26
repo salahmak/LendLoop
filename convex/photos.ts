@@ -1,11 +1,11 @@
 /**
  * Tool photos in an S3 bucket (ADR 0007). The bytes never pass through
- * Convex: the browser uploads to a presigned URL and loads photos from
+ * Convex: the browser uploads to presigned URLs and loads photos from
  * short-lived presigned links. Convex only decides who gets a link.
  *
- * Upload: startUpload (signed PUT for one JPEG of the declared size)
- *   -> browser PUTs to the bucket -> finishUpload (pending key becomes the photo)
- *   -> checkUpload (confirms the object exists, deletes the replaced one).
+ * Upload: startUpload (signed PUTs for one JPEG and its thumbnail, of the
+ *   declared sizes) -> browser PUTs both -> finishUpload (the pending photo
+ *   joins the list) -> checkUpload (drops it if either object is missing).
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
@@ -19,7 +19,14 @@ import {
 import { currentMember, memberMutation, publicAction, type MemberCtx } from "./lib/access";
 import { appError } from "./lib/errors";
 import { toHex } from "./lib/hmac";
-import { dropPhoto, MAX_PHOTO_BYTES } from "./lib/photos";
+import {
+  deletePhotoObjects,
+  findPhoto,
+  MAX_PHOTO_BYTES,
+  MAX_PHOTOS,
+  photoObjectKey,
+  type PhotoSize,
+} from "./lib/photos";
 import { objectUrl, presign, s3Config } from "./lib/s3";
 import { getActiveTool } from "./lib/tools";
 
@@ -31,6 +38,8 @@ const UPLOAD_TTL_S = 5 * 60;
  * valid for at least 5 more minutes after it is handed out.
  */
 const VIEW_WINDOW_MS = 5 * 60 * 1000;
+
+const vSize = v.union(v.literal("full"), v.literal("thumb"));
 
 type SignOptions = {
   forBrowser?: boolean;
@@ -66,51 +75,87 @@ async function ownTool(ctx: MutationCtx & MemberCtx, toolId: Doc<"tools">["_id"]
   return tool;
 }
 
-/** Step 1: a 5-minute upload URL for exactly one JPEG of the declared size. */
+function assertRoomForPhoto(tool: Doc<"tools">) {
+  if ((tool.photos?.length ?? 0) >= MAX_PHOTOS) {
+    throw appError("INVALID_INPUT", `A listing can have at most ${MAX_PHOTOS} photos.`);
+  }
+}
+
+function assertPhotoSize(size: number) {
+  if (!Number.isInteger(size) || size < 1 || size > MAX_PHOTO_BYTES) {
+    throw appError("INVALID_INPUT", "The photo must be at most 5 MB.");
+  }
+}
+
+/** A 5-minute upload URL for exactly one JPEG of the declared size. */
+const uploadUrl = (photo: string, size: PhotoSize, bytes: number) =>
+  // Content type and length are signed: the bucket refuses any other upload.
+  signed("PUT", photoObjectKey(photo, size), {
+    forBrowser: true,
+    expiresIn: UPLOAD_TTL_S,
+    headers: { "content-type": PHOTO_TYPE, "content-length": String(bytes) },
+  });
+
+/** Step 1: upload URLs for the photo and its thumbnail. */
 export const startUpload = memberMutation({
-  args: { toolId: v.id("tools"), size: v.number() },
-  handler: async (ctx, { toolId, size }) => {
-    await ownTool(ctx, toolId);
-    if (!Number.isInteger(size) || size < 1 || size > MAX_PHOTO_BYTES) {
-      throw appError("INVALID_INPUT", "The photo must be at most 5 MB.");
-    }
-    const key = `tools/${toolId}/${toHex(crypto.getRandomValues(new Uint8Array(12)))}.jpg`;
-    await ctx.db.patch(toolId, { pendingPhotoKey: key });
-    // Content type and length are signed: the bucket refuses any other upload.
-    const uploadUrl = await signed("PUT", key, {
-      forBrowser: true,
-      expiresIn: UPLOAD_TTL_S,
-      headers: { "content-type": PHOTO_TYPE, "content-length": String(size) },
-    });
-    return { key, uploadUrl };
+  args: { toolId: v.id("tools"), size: v.number(), thumbSize: v.number() },
+  handler: async (ctx, { toolId, size, thumbSize }) => {
+    assertRoomForPhoto(await ownTool(ctx, toolId));
+    assertPhotoSize(size);
+    assertPhotoSize(thumbSize);
+    const photo = `tools/${toolId}/${toHex(crypto.getRandomValues(new Uint8Array(12)))}`;
+    await ctx.db.patch(toolId, { pendingPhoto: photo });
+    return {
+      photo,
+      uploadUrl: await uploadUrl(photo, "full", size),
+      thumbUploadUrl: await uploadUrl(photo, "thumb", thumbSize),
+    };
   },
 });
 
-/** Step 3: the browser finished uploading, so the pending key becomes the photo. */
+/** Step 3: the browser finished uploading, so the pending photo joins the list. */
 export const finishUpload = memberMutation({
-  args: { toolId: v.id("tools"), key: v.string() },
-  handler: async (ctx, { toolId, key }) => {
+  args: { toolId: v.id("tools"), photo: v.string() },
+  handler: async (ctx, { toolId, photo }) => {
     const tool = await ownTool(ctx, toolId);
-    if (tool.pendingPhotoKey !== key) {
+    if (tool.pendingPhoto !== photo) {
       throw appError("INVALID_INPUT", "This upload is no longer valid. Try again.");
     }
-    await ctx.db.patch(toolId, { photoKey: key, pendingPhotoKey: undefined });
-    await ctx.scheduler.runAfter(0, internal.photos.checkUpload, {
-      toolId,
-      key,
-      replacedKey: tool.photoKey,
+    assertRoomForPhoto(tool);
+    await ctx.db.patch(toolId, {
+      photos: [...(tool.photos ?? []), photo],
+      pendingPhoto: undefined,
     });
+    await ctx.scheduler.runAfter(0, internal.photos.checkUpload, { toolId, photo });
   },
 });
+
+async function ownPhoto(ctx: MutationCtx & MemberCtx, toolId: Doc<"tools">["_id"], name: string) {
+  const tool = await ownTool(ctx, toolId);
+  const photo = findPhoto(tool, name);
+  if (!photo) throw appError("NOT_FOUND", "That photo was already removed.");
+  return { photos: tool.photos!, photo };
+}
 
 export const removePhoto = memberMutation({
-  args: { toolId: v.id("tools") },
-  handler: async (ctx, { toolId }) => {
-    await dropPhoto(ctx, await ownTool(ctx, toolId));
+  args: { toolId: v.id("tools"), photo: v.string() },
+  handler: async (ctx, { toolId, photo: name }) => {
+    const { photos, photo } = await ownPhoto(ctx, toolId, name);
+    await ctx.db.patch(toolId, { photos: photos.filter((p) => p !== photo) });
+    await deletePhotoObjects(ctx, [photo]);
   },
 });
 
-/** Opt-out of the public page (the photo still shows to members). */
+/** The cover is the first photo: the one lists, cards and the public page show. */
+export const setCoverPhoto = memberMutation({
+  args: { toolId: v.id("tools"), photo: v.string() },
+  handler: async (ctx, { toolId, photo: name }) => {
+    const { photos, photo } = await ownPhoto(ctx, toolId, name);
+    await ctx.db.patch(toolId, { photos: [photo, ...photos.filter((p) => p !== photo)] });
+  },
+});
+
+/** Opt-out of the public page (the photos still show to members). */
 export const setPhotoMembersOnly = memberMutation({
   args: { toolId: v.id("tools"), membersOnly: v.boolean() },
   handler: async (ctx, { toolId, membersOnly }) => {
@@ -120,13 +165,14 @@ export const setPhotoMembersOnly = memberMutation({
 });
 
 /**
- * A short-lived link to a tool's photo, or null when the caller may not see
- * it. Called by the app's /photos/[toolId] route with the visitor's token.
+ * A short-lived link to one size of a tool's photo, or null when the caller
+ * may not see it. Called by the app's /photos/[toolId] route with the
+ * visitor's token.
  */
 export const signedPhotoUrl = publicAction({
-  args: { toolId: v.string() },
-  handler: async (ctx, { toolId }): Promise<string | null> => {
-    const key = await ctx.runQuery(internal.photos.viewableKey, { toolId });
+  args: { toolId: v.string(), photo: v.string(), size: vSize },
+  handler: async (ctx, args): Promise<string | null> => {
+    const key = await ctx.runQuery(internal.photos.viewableKey, args);
     if (!key) return null;
     return await signed("GET", key, {
       forBrowser: true,
@@ -137,41 +183,54 @@ export const signedPhotoUrl = publicAction({
   },
 });
 
-/** Runs with the caller's identity: public photos for anyone, the rest for members. */
+/**
+ * Runs with the caller's identity. The public sees only the cover, and only
+ * unless the owner opted out; members of the tool's neighborhood see all.
+ */
 export const viewableKey = internalQuery({
-  args: { toolId: v.string() },
+  args: { toolId: v.string(), photo: v.string(), size: vSize },
   handler: async (ctx, args) => {
     const toolId = ctx.db.normalizeId("tools", args.toolId);
     const tool = toolId && (await ctx.db.get(toolId));
-    if (!tool?.photoKey || tool.deletedAt !== undefined) return null;
-    if (!tool.photoMembersOnly) return tool.photoKey;
+    if (!tool || tool.deletedAt !== undefined) return null;
+    const photo = findPhoto(tool, args.photo);
+    if (!photo) return null;
+    const key = photoObjectKey(photo, args.size);
+    const [cover] = tool.photos ?? [];
+    if (photo === cover && !tool.photoMembersOnly) return key;
     const member = await currentMember(ctx);
-    return member?.neighborhoodId === tool.neighborhoodId ? tool.photoKey : null;
+    return member?.neighborhoodId === tool.neighborhoodId ? key : null;
   },
 });
 
-/** Drops a photo whose upload never arrived, and deletes the photo it replaced. */
+/** Drops a photo when either of its uploads never arrived. */
 export const checkUpload = internalAction({
-  args: { toolId: v.id("tools"), key: v.string(), replacedKey: v.optional(v.string()) },
-  handler: async (ctx, { toolId, key, replacedKey }) => {
-    const head = await s3Fetch("HEAD", key);
-    if (head.status === 404) await ctx.runMutation(internal.photos.unlinkMissing, { toolId, key });
-    if (replacedKey) await s3Fetch("DELETE", replacedKey);
+  args: { toolId: v.id("tools"), photo: v.string() },
+  handler: async (ctx, { toolId, photo }) => {
+    const [full, thumb] = await Promise.all([
+      s3Fetch("HEAD", photoObjectKey(photo, "full")),
+      s3Fetch("HEAD", photoObjectKey(photo, "thumb")),
+    ]);
+    if (full.status === 404 || thumb.status === 404) {
+      await ctx.runMutation(internal.photos.unlinkMissing, { toolId, photo });
+    }
   },
 });
 
 export const unlinkMissing = internalMutation({
-  args: { toolId: v.id("tools"), key: v.string() },
-  handler: async (ctx, { toolId, key }) => {
+  args: { toolId: v.id("tools"), photo: v.string() },
+  handler: async (ctx, { toolId, photo }) => {
     const tool = await ctx.db.get(toolId);
-    if (tool?.photoKey === key) await ctx.db.patch(toolId, { photoKey: undefined });
+    if (!tool?.photos?.includes(photo)) return;
+    await ctx.db.patch(toolId, { photos: tool.photos.filter((p) => p !== photo) });
+    await deletePhotoObjects(ctx, [photo]);
   },
 });
 
-export const deleteObject = internalAction({
-  args: { key: v.string() },
-  handler: async (_ctx, { key }) => {
-    await s3Fetch("DELETE", key);
+export const deleteObjects = internalAction({
+  args: { keys: v.array(v.string()) },
+  handler: async (_ctx, { keys }) => {
+    await Promise.all(keys.map((key) => s3Fetch("DELETE", key)));
   },
 });
 
