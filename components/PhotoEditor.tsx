@@ -5,7 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { MAX_PHOTO_BYTES, MAX_PHOTOS } from "@/convex/lib/photos";
+import { MAX_PHOTO_BYTES, MAX_PHOTOS, photoName } from "@/convex/lib/photos";
 import { ErrorAlert } from "./bits";
 import { UserError } from "./errors";
 import { plural } from "./format";
@@ -63,32 +63,39 @@ async function put(url: string, body: Blob) {
 /**
  * Uploads photos to a tool, one after another: the server holds one pending
  * upload per tool. Each photo goes up as two JPEGs straight to the bucket.
+ * Returns the new photos' names, in order.
  */
 export function useUploadPhotos() {
   const startUpload = useMutation(api.photos.startUpload);
   const finishUpload = useMutation(api.photos.finishUpload);
   return async (toolId: Id<"tools">, files: File[]) => {
+    const names: string[] = [];
     for (const file of files) {
       const { full, thumb } = await prepare(file);
       const urls = await startUpload({ toolId, size: full.size, thumbSize: thumb.size });
       await Promise.all([put(urls.uploadUrl, full), put(urls.thumbUploadUrl, thumb)]);
       await finishUpload({ toolId, photo: urls.photo });
+      names.push(photoName(urls.photo));
     }
+    return names;
   };
 }
 
 const PHOTO_NOTE =
   "Location and camera details are removed before upload. The other photos are for members only. Keep house numbers, faces and car plates out of the shot.";
 
-/** The photo grid of the edit and new-listing pages: cover first, then the rest, then "Add photos". */
+/** The photo grid of the edit and new-listing pages: the photos, the cover marked, then "Add photos". */
 function PhotoGrid({
   photos,
+  cover,
   busy,
   onAdd,
   onMakeCover,
   onRemove,
 }: {
   photos: { key: string; src: string }[];
+  /** Index of the cover photo. */
+  cover: number;
   busy: boolean;
   onAdd: (files: File[]) => void;
   onMakeCover: (index: number) => void;
@@ -104,10 +111,10 @@ function PhotoGrid({
             <span className="tile">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img className="photo" src={photo.src} alt="" loading="lazy" />
-              {i === 0 && <span className="badge">Cover</span>}
+              {i === cover && <span className="badge">Cover</span>}
             </span>
             <span className="photo-actions">
-              {i > 0 && (
+              {i !== cover && (
                 <button
                   type="button"
                   className="btn btn-quiet btn-sm"
@@ -178,6 +185,7 @@ export function PhotoEditor({ tool }: { tool: Tool }) {
       {error && <ErrorAlert title="We couldn't update the photos" message={error} />}
       <PhotoGrid
         photos={tool.photos.map((photo) => ({ key: photo.id, src: photo.thumb }))}
+        cover={tool.photos.findIndex((photo) => photo.isCover)}
         busy={busy}
         onAdd={(files) =>
           run(
@@ -226,32 +234,42 @@ type Picked = { file: File; url: string };
  * file is removed or the page closes); the page uploads them once the
  * listing is created.
  */
-export function PhotoPicker({ onChange }: { onChange: (files: File[]) => void }) {
+export function PhotoPicker({
+  onChange,
+}: {
+  onChange: (picked: { files: File[]; cover: number }) => void;
+}) {
   const [picked, setPicked] = useState<Picked[]>([]);
+  const [cover, setCover] = useState(0);
   const latest = useRef(picked);
   useEffect(() => {
     latest.current = picked;
   }, [picked]);
   useEffect(() => () => latest.current.forEach(({ url }) => URL.revokeObjectURL(url)), []);
 
-  const update = (next: Picked[]) => {
+  const update = (next: Picked[], nextCover = cover) => {
     setPicked(next);
-    onChange(next.map(({ file }) => file));
+    setCover(nextCover);
+    onChange({ files: next.map(({ file }) => file), cover: nextCover });
   };
-  const without = (i: number) => picked.filter((_, j) => j !== i);
 
   return (
     <section className="pad photo-editor" aria-label="Photos">
       <PhotoGrid
         photos={picked.map(({ url }) => ({ key: url, src: url }))}
+        cover={cover}
         busy={false}
         onAdd={(files) =>
           update([...picked, ...files.map((file) => ({ file, url: URL.createObjectURL(file) }))])
         }
-        onMakeCover={(i) => update([picked[i], ...without(i)])}
+        onMakeCover={(i) => update(picked, i)}
         onRemove={(i) => {
           URL.revokeObjectURL(picked[i].url);
-          update(without(i));
+          // The cover keeps pointing at the same photo; removing it makes the first one the cover.
+          update(
+            picked.filter((_, j) => j !== i),
+            i === cover ? 0 : i < cover ? cover - 1 : cover,
+          );
         }}
       />
       <p className="small muted">{PHOTO_NOTE}</p>

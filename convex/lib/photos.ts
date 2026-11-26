@@ -1,7 +1,7 @@
 /**
  * Photo helpers shared by tools, loans and photos (ADR 0007). Safe to import in the browser.
  *
- * A tool keeps a list of photo ids, cover first. An id is the object key
+ * A tool keeps a list of photo ids and which one is the cover. An id is the object key
  * without its extension: the full photo is `<id>.jpg`, its thumbnail
  * `<id>-thumb.jpg`. Pages name a photo by the id's last segment, which is
  * random, so a photo's URL never changes and browsers can cache it.
@@ -30,16 +30,24 @@ function photoPath(toolId: Id<"tools">, photo: string, size: PhotoSize) {
   return `/photos/${toolId}?p=${photoName(photo)}&size=${size}`;
 }
 
+/** The cover photo's id: the one the owner chose, or the first photo. */
+export function coverPhoto(tool: Doc<"tools">): string | undefined {
+  const photos = tool.photos ?? [];
+  return tool.coverPhoto && photos.includes(tool.coverPhoto) ? tool.coverPhoto : photos[0];
+}
+
 /** The cover photo's thumbnail, for lists and cards. */
 export function coverThumb(tool: Doc<"tools">): string | null {
-  const cover = tool.photos?.[0];
+  const cover = coverPhoto(tool);
   return cover ? photoPath(tool._id, cover, "thumb") : null;
 }
 
-/** Every photo, cover first, for the tool page and the editor. */
+/** Every photo in the owner's order, for the tool page and the editor. */
 export function photoViews(tool: Doc<"tools">) {
+  const cover = coverPhoto(tool);
   return (tool.photos ?? []).map((photo) => ({
     id: photoName(photo),
+    isCover: photo === cover,
     thumb: photoPath(tool._id, photo, "thumb"),
     full: photoPath(tool._id, photo, "full"),
   }));
@@ -58,6 +66,6 @@ export async function deletePhotoObjects(ctx: MutationCtx, photos: string[]) {
 /** Unlinks all of a tool's photos now and deletes them from the bucket. */
 export async function dropPhotos(ctx: MutationCtx, tool: Doc<"tools">) {
   if (!tool.photos?.length) return;
-  await ctx.db.patch(tool._id, { photos: undefined });
+  await ctx.db.patch(tool._id, { photos: undefined, coverPhoto: undefined });
   await deletePhotoObjects(ctx, tool.photos);
 }

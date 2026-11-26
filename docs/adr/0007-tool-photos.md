@@ -18,7 +18,7 @@ Three things shape the design:
 ## Decision
 
 1. **Storage.** An S3-compatible bucket: MinIO in compose, AWS S3 or Cloudflare R2 in production. The code speaks plain S3 with Signature V4 (`convex/lib/s3.ts`, about 100 lines on Web Crypto, tested against AWS's published example), so changing provider means changing env vars only.
-2. **Several photos, one cover.** A tool keeps an ordered list of photo ids (`tools.photos`); the first is the cover. Lists, cards and the public page show only the cover; the tool page shows them all. **Make cover** moves a photo to the front.
+2. **Several photos, one cover.** A tool keeps its photo ids in the order they were added (`tools.photos`) and which one is the cover (`tools.coverPhoto`, the first photo when unset or removed). Lists, cards and the public page show only the cover; the tool page shows them all and opens on the cover. **Make cover** marks a photo without moving it.
 3. **Upload in three steps.**
    - `photos.startUpload` (owner only, while the tool has fewer than 8 photos) issues two PUT URLs, valid for 5 minutes, for one new photo id: `<id>.jpg` and `<id>-thumb.jpg`. Each is signed over `content-type: image/jpeg` and the exact `content-length` the browser declared (at most 5 MB). The bucket refuses any other type or size (verified: 403).
    - The browser PUTs both straight to the bucket.

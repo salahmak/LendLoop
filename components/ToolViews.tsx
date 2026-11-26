@@ -64,7 +64,8 @@ export function NewToolView() {
 function NewTool() {
   const create = useMutation(api.tools.createTool);
   const uploadPhotos = useUploadPhotos();
-  const [photos, setPhotos] = useState<File[]>([]);
+  const setCoverPhoto = useMutation(api.photos.setCoverPhoto);
+  const [photos, setPhotos] = useState<{ files: File[]; cover: number }>({ files: [], cover: 0 });
   const router = useRouter();
   const toast = useToast();
   return (
@@ -78,7 +79,9 @@ function NewTool() {
         onSubmit={async (fields) => {
           const toolId = await create(fields);
           try {
-            await uploadPhotos(toolId, photos);
+            const names = await uploadPhotos(toolId, photos.files);
+            // Without a choice the first photo is the cover already.
+            if (photos.cover > 0) await setCoverPhoto({ toolId, photo: names[photos.cover] });
           } catch (error) {
             // The listing exists now: send the owner to it, so a retry can't list it twice.
             toast(`Listed, but the photos didn't upload. ${describeError(error).message}`);

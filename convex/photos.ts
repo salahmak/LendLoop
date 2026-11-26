@@ -20,6 +20,7 @@ import { currentMember, memberMutation, publicAction, type MemberCtx } from "./l
 import { appError } from "./lib/errors";
 import { toHex } from "./lib/hmac";
 import {
+  coverPhoto,
   deletePhotoObjects,
   findPhoto,
   MAX_PHOTO_BYTES,
@@ -146,12 +147,12 @@ export const removePhoto = memberMutation({
   },
 });
 
-/** The cover is the first photo: the one lists, cards and the public page show. */
+/** The cover is the photo lists, cards and the public page show. The order stays as it is. */
 export const setCoverPhoto = memberMutation({
   args: { toolId: v.id("tools"), photo: v.string() },
   handler: async (ctx, { toolId, photo: name }) => {
-    const { photos, photo } = await ownPhoto(ctx, toolId, name);
-    await ctx.db.patch(toolId, { photos: [photo, ...photos.filter((p) => p !== photo)] });
+    const { photo } = await ownPhoto(ctx, toolId, name);
+    await ctx.db.patch(toolId, { coverPhoto: photo });
   },
 });
 
@@ -196,8 +197,7 @@ export const viewableKey = internalQuery({
     const photo = findPhoto(tool, args.photo);
     if (!photo) return null;
     const key = photoObjectKey(photo, args.size);
-    const [cover] = tool.photos ?? [];
-    if (photo === cover && !tool.photoMembersOnly) return key;
+    if (photo === coverPhoto(tool) && !tool.photoMembersOnly) return key;
     const member = await currentMember(ctx);
     return member?.neighborhoodId === tool.neighborhoodId ? key : null;
   },

@@ -106,6 +106,7 @@ describe("uploading a photo", () => {
     expect(tool?.photos).toEqual([
       {
         id: name,
+        isCover: true,
         thumb: `/photos/${toolId}?p=${name}&size=thumb`,
         full: `/photos/${toolId}?p=${name}&size=full`,
       },
@@ -127,14 +128,30 @@ describe("uploading a photo", () => {
     expect(checks[0].args[0]).toEqual({ toolId, photo: `tools/${toolId}/${names[0]}` });
   });
 
-  test("any photo can become the cover", async () => {
-    const { sam, toolId } = await setup();
+  test("any photo can become the cover, without changing the order", async () => {
+    const { t, sam, toolId } = await setup();
     const first = await upload(sam, toolId);
     const second = await upload(sam, toolId);
+    const third = await upload(sam, toolId);
     await sam.mutation(api.photos.setCoverPhoto, { toolId, photo: second });
     const tool = await sam.query(api.tools.getTool, { toolId });
-    expect(tool?.photos.map((p) => p.id)).toEqual([second, first]);
+    expect(tool?.photos.map((p) => [p.id, p.isCover])).toEqual([
+      [first, false],
+      [second, true],
+      [third, false],
+    ]);
     expect(tool?.photoUrl).toContain(`p=${second}&size=thumb`);
+    // The public now sees the new cover, and no longer the first photo.
+    expect(await link(t, toolId, second)).not.toBeNull();
+    expect(await link(t, toolId, first)).toBeNull();
+
+    // Removing the cover makes the first photo the cover again.
+    await sam.mutation(api.photos.removePhoto, { toolId, photo: second });
+    const after = await sam.query(api.tools.getTool, { toolId });
+    expect(after?.photos.map((p) => [p.id, p.isCover])).toEqual([
+      [first, true],
+      [third, false],
+    ]);
   });
 });
 

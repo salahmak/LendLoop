@@ -101,10 +101,12 @@ export default defineSchema({
     deletedAt: v.optional(v.number()),
     removedByAdminId: v.optional(v.id("users")),
     /**
-     * Photo ids in display order, the cover first (ADR 0007). Each id is an
+     * Photo ids in the order they were added (ADR 0007). Each id is an
      * object key without extension; see convex/lib/photos.ts.
      */
     photos: v.optional(v.array(v.string())),
+    /** The photo lists and the public page show; the first photo when unset. */
+    coverPhoto: v.optional(v.string()),
     /** Id handed out for an upload in progress; only this id can be added. */
     pendingPhoto: v.optional(v.string()),
     /** Opt-out: the cover photo shows on the public page unless the owner hides it. */

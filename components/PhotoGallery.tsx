@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Category } from "@/convex/lib/categories";
 import { Icon, ToolArt } from "./Icon";
 
-type Photo = { id: string; thumb: string; full: string };
+type Photo = { id: string; isCover: boolean; thumb: string; full: string };
 
 /**
  * The top of a tool page: the whole photo, never cropped, a strip to switch
@@ -24,7 +24,13 @@ export function PhotoGallery({
   /** The owner's link to add a photo when there is none. */
   addHref: string | null;
 }) {
-  const [index, setIndex] = useState(0);
+  // Open on the cover; with no photos findIndex gives -1, hence the max.
+  const [index, setIndex] = useState(() =>
+    Math.max(
+      0,
+      photos.findIndex((p) => p.isCover),
+    ),
+  );
   const [viewing, setViewing] = useState(false);
 
   if (photos.length === 0) {
