@@ -2,15 +2,15 @@
 
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS } from "@/convex/lib/photos";
 import { ErrorAlert } from "./bits";
 import { UserError } from "./errors";
 import { plural } from "./format";
 import { Icon } from "./Icon";
 import { useToast } from "./Toast";
-import { ToolImage } from "./ToolImage";
 import { useRun } from "./useRun";
 
 type Tool = NonNullable<FunctionReturnType<typeof api.tools.getTool>>;
@@ -60,40 +60,50 @@ async function put(url: string, body: Blob) {
   if (!res?.ok) throw new UserError("The upload didn't go through. Try again.");
 }
 
-/** The owner's photo controls on the edit page (ADR 0007). */
-export function PhotoEditor({ tool }: { tool: Tool }) {
+/**
+ * Uploads photos to a tool, one after another: the server holds one pending
+ * upload per tool. Each photo goes up as two JPEGs straight to the bucket.
+ */
+export function useUploadPhotos() {
   const startUpload = useMutation(api.photos.startUpload);
   const finishUpload = useMutation(api.photos.finishUpload);
-  const removePhoto = useMutation(api.photos.removePhoto);
-  const setCoverPhoto = useMutation(api.photos.setCoverPhoto);
-  const setMembersOnly = useMutation(api.photos.setPhotoMembersOnly);
-  const toast = useToast();
-  const { run, busy, error } = useRun();
+  return async (toolId: Id<"tools">, files: File[]) => {
+    for (const file of files) {
+      const { full, thumb } = await prepare(file);
+      const urls = await startUpload({ toolId, size: full.size, thumbSize: thumb.size });
+      await Promise.all([put(urls.uploadUrl, full), put(urls.thumbUploadUrl, thumb)]);
+      await finishUpload({ toolId, photo: urls.photo });
+    }
+  };
+}
+
+const PHOTO_NOTE =
+  "Location and camera details are removed before upload. The other photos are for members only. Keep house numbers, faces and car plates out of the shot.";
+
+/** The photo grid of the edit and new-listing pages: cover first, then the rest, then "Add photos". */
+function PhotoGrid({
+  photos,
+  busy,
+  onAdd,
+  onMakeCover,
+  onRemove,
+}: {
+  photos: { key: string; src: string }[];
+  busy: boolean;
+  onAdd: (files: File[]) => void;
+  onMakeCover: (index: number) => void;
+  onRemove: (index: number) => void;
+}) {
   const picker = useRef<HTMLInputElement>(null);
-  const toolId = tool._id;
-  const room = MAX_PHOTOS - tool.photos.length;
-
-  const upload = (files: File[]) =>
-    run(
-      async () => {
-        for (const file of files) {
-          const { full, thumb } = await prepare(file);
-          const urls = await startUpload({ toolId, size: full.size, thumbSize: thumb.size });
-          await Promise.all([put(urls.uploadUrl, full), put(urls.thumbUploadUrl, thumb)]);
-          await finishUpload({ toolId, photo: urls.photo });
-        }
-      },
-      () => toast(files.length === 1 ? "Photo added." : `${files.length} photos added.`),
-    );
-
+  const room = MAX_PHOTOS - photos.length;
   return (
-    <section className="pad photo-editor" aria-label="Photos">
-      {error && <ErrorAlert title="We couldn't update the photos" message={error} />}
+    <>
       <ul className="photo-grid">
-        {tool.photos.map((photo, i) => (
-          <li key={photo.id}>
+        {photos.map((photo, i) => (
+          <li key={photo.key}>
             <span className="tile">
-              <ToolImage category={tool.category} photoUrl={photo.thumb} />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className="photo" src={photo.src} alt="" loading="lazy" />
               {i === 0 && <span className="badge">Cover</span>}
             </span>
             <span className="photo-actions">
@@ -103,12 +113,7 @@ export function PhotoEditor({ tool }: { tool: Tool }) {
                   className="btn btn-quiet btn-sm"
                   disabled={busy}
                   aria-label={`Make photo ${i + 1} the cover`}
-                  onClick={() =>
-                    run(
-                      () => setCoverPhoto({ toolId, photo: photo.id }),
-                      () => toast("Cover photo changed."),
-                    )
-                  }
+                  onClick={() => onMakeCover(i)}
                 >
                   Make cover
                 </button>
@@ -118,12 +123,7 @@ export function PhotoEditor({ tool }: { tool: Tool }) {
                 className="btn btn-quiet btn-sm danger"
                 disabled={busy}
                 aria-label={`Remove photo ${i + 1}`}
-                onClick={() =>
-                  run(
-                    () => removePhoto({ toolId, photo: photo.id }),
-                    () => toast("Photo removed."),
-                  )
-                }
+                onClick={() => onRemove(i)}
               >
                 Remove
               </button>
@@ -153,12 +153,51 @@ export function PhotoEditor({ tool }: { tool: Tool }) {
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []).slice(0, room);
           e.target.value = "";
-          if (files.length > 0) void upload(files);
+          if (files.length > 0) onAdd(files);
         }}
       />
       <p className="small muted">
-        {plural(tool.photos.length, "photo")} of {MAX_PHOTOS}. The cover is the one shown in lists.
+        {plural(photos.length, "photo")} of {MAX_PHOTOS}. The cover is the one shown in lists.
       </p>
+    </>
+  );
+}
+
+/** The owner's photo controls on the edit page (ADR 0007). */
+export function PhotoEditor({ tool }: { tool: Tool }) {
+  const upload = useUploadPhotos();
+  const removePhoto = useMutation(api.photos.removePhoto);
+  const setCoverPhoto = useMutation(api.photos.setCoverPhoto);
+  const setMembersOnly = useMutation(api.photos.setPhotoMembersOnly);
+  const toast = useToast();
+  const { run, busy, error } = useRun();
+  const toolId = tool._id;
+
+  return (
+    <section className="pad photo-editor" aria-label="Photos">
+      {error && <ErrorAlert title="We couldn't update the photos" message={error} />}
+      <PhotoGrid
+        photos={tool.photos.map((photo) => ({ key: photo.id, src: photo.thumb }))}
+        busy={busy}
+        onAdd={(files) =>
+          run(
+            () => upload(toolId, files),
+            () => toast(files.length === 1 ? "Photo added." : `${files.length} photos added.`),
+          )
+        }
+        onMakeCover={(i) =>
+          run(
+            () => setCoverPhoto({ toolId, photo: tool.photos[i].id }),
+            () => toast("Cover photo changed."),
+          )
+        }
+        onRemove={(i) =>
+          run(
+            () => removePhoto({ toolId, photo: tool.photos[i].id }),
+            () => toast("Photo removed."),
+          )
+        }
+      />
       <label className="switch-label" style={{ justifyContent: "space-between" }}>
         Show the cover photo on the public page
         <span className="switch">
@@ -174,10 +213,48 @@ export function PhotoEditor({ tool }: { tool: Tool }) {
           <span />
         </span>
       </label>
-      <p className="small muted">
-        Location and camera details are removed before upload. The other photos are for members
-        only. Keep house numbers, faces and car plates out of the shot.
-      </p>
+      <p className="small muted">{PHOTO_NOTE}</p>
+    </section>
+  );
+}
+
+type Picked = { file: File; url: string };
+
+/**
+ * Photos picked on the new-listing page, before the tool exists. Each shows
+ * as a local preview (an object URL made once per file and revoked when the
+ * file is removed or the page closes); the page uploads them once the
+ * listing is created.
+ */
+export function PhotoPicker({ onChange }: { onChange: (files: File[]) => void }) {
+  const [picked, setPicked] = useState<Picked[]>([]);
+  const latest = useRef(picked);
+  useEffect(() => {
+    latest.current = picked;
+  }, [picked]);
+  useEffect(() => () => latest.current.forEach(({ url }) => URL.revokeObjectURL(url)), []);
+
+  const update = (next: Picked[]) => {
+    setPicked(next);
+    onChange(next.map(({ file }) => file));
+  };
+  const without = (i: number) => picked.filter((_, j) => j !== i);
+
+  return (
+    <section className="pad photo-editor" aria-label="Photos">
+      <PhotoGrid
+        photos={picked.map(({ url }) => ({ key: url, src: url }))}
+        busy={false}
+        onAdd={(files) =>
+          update([...picked, ...files.map((file) => ({ file, url: URL.createObjectURL(file) }))])
+        }
+        onMakeCover={(i) => update([picked[i], ...without(i)])}
+        onRemove={(i) => {
+          URL.revokeObjectURL(picked[i].url);
+          update(without(i));
+        }}
+      />
+      <p className="small muted">{PHOTO_NOTE}</p>
     </section>
   );
 }

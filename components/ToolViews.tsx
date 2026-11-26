@@ -12,9 +12,10 @@ import { CATEGORY_LABELS } from "@/convex/lib/categories";
 import { AppShell, useMember } from "./AppShell";
 import { AvailabilityStatus, Empty, ErrorAlert, ListSkeleton, TrustedBadge } from "./bits";
 import { clashingDays, DateRangePicker, type Selection } from "./DateRangePicker";
+import { describeError } from "./errors";
 import { formatDate, formatRange, plural, rangeLength } from "./format";
 import { Icon } from "./Icon";
-import { PhotoEditor } from "./PhotoEditor";
+import { PhotoEditor, PhotoPicker, useUploadPhotos } from "./PhotoEditor";
 import { PhotoGallery } from "./PhotoGallery";
 import { ConfirmSheet, Sheet } from "./Sheet";
 import { useToast } from "./Toast";
@@ -62,6 +63,8 @@ export function NewToolView() {
 
 function NewTool() {
   const create = useMutation(api.tools.createTool);
+  const uploadPhotos = useUploadPhotos();
+  const [photos, setPhotos] = useState<File[]>([]);
   const router = useRouter();
   const toast = useToast();
   return (
@@ -69,10 +72,19 @@ function NewTool() {
       <div className="pad" style={{ paddingBottom: 0 }}>
         <h1 className="page-title">List a tool</h1>
       </div>
+      <PhotoPicker onChange={setPhotos} />
       <ToolForm
         submitLabel="List it"
         onSubmit={async (fields) => {
           const toolId = await create(fields);
+          try {
+            await uploadPhotos(toolId, photos);
+          } catch (error) {
+            // The listing exists now: send the owner to it, so a retry can't list it twice.
+            toast(`Listed, but the photos didn't upload. ${describeError(error).message}`);
+            router.push(`/tools/${toolId}/edit`);
+            return;
+          }
           toast("Listed. Neighbors can now ask to borrow it.");
           router.push(`/tools/${toolId}`);
         }}
