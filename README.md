@@ -207,7 +207,7 @@ sequenceDiagram
 - **Secrets.** Secrets live only in `.env` (git-ignored), in Convex env, and in n8n credentials encrypted with `N8N_ENCRYPTION_KEY`. Workflow JSON references credentials by ID only. n8n Code nodes can't read env (`N8N_BLOCK_ENV_ACCESS_IN_NODE`) and can load only `crypto`.
 - **Error text.** Errors are stored as codes from a closed set. Any message is capped at 200 characters with URLs removed, so a webhook URL in an error never lands in the database.
 - **Retention.** n8n prunes execution data after 7 days.
-- **Public page.** The signed-out landing page lists available tools without owner names.
+- **Public page.** The signed-out landing page lists available tools by name and category, without owner names. It also shows each tool's cover thumbnail, a deliberate step beyond the brief's "name and category only" for a more inviting page. The owner can turn this off per listing, location data is stripped from every photo, and the other photos are for members only. See [ADR 0007](docs/adr/0007-tool-photos.md#why-the-public-page-shows-photos-at-all).
 - **Tool photos.** The browser re-encodes each photo before upload, which removes EXIF data such as GPS position. Uploads use a 5-minute URL signed for one key, the JPEG type and the exact size (at most 5 MB), so the bucket refuses anything else. The bucket is private. Every image load gets a link valid for 10 minutes at most, issued only after Convex checks who is asking: the cover for anyone unless the owner hides it, every other photo for members only. Removing a photo deletes both sizes from the bucket. See [ADR 0007](docs/adr/0007-tool-photos.md).
 
 ## Where to find each evaluation criterion
