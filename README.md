@@ -57,7 +57,7 @@ The first start takes a few minutes. One-shot containers deploy the Convex funct
 
 | What                                                          | URL                   |
 | ------------------------------------------------------------- | --------------------- |
-| App                                                           | http://127.0.0.1:3000 |
+| App (`WEB_PORT` in `.env` moves it if 3000 is taken)          | http://127.0.0.1:3000 |
 | Mailpit (every email lands here; nothing leaves your machine) | http://127.0.0.1:8025 |
 | n8n editor                                                    | http://127.0.0.1:5678 |
 | Convex dashboard                                              | http://127.0.0.1:6791 |
@@ -124,6 +124,7 @@ The public landing page at http://127.0.0.1:3000 (signed out) shows available to
 | `N8N_ENCRYPTION_KEY`                       | `init-secrets`     | n8n           | Encrypts n8n's stored credentials                                             |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | `init-secrets`     | MinIO, Convex | Photo bucket credentials; Convex signs upload and read links with them        |
 | `S3_PORT`                                  | default `9000`     | MinIO, Convex | Host port for MinIO, if 9000 is taken on your machine                         |
+| `WEB_PORT`                                 | default `3000`     | web, MinIO    | Host port for the app, if 3000 is taken (MinIO accepts uploads from it)       |
 
 Compose fails fast with a clear message if a required value is missing.
 
