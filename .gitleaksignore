@@ -1,0 +1,2 @@
+# A fake secret on purpose: the test checks that check-workflows rejects real values.
+08e70ba2b8dafd65d799e799945935ecde652a7f:tests/check-workflows.test.ts:generic-api-key:56
