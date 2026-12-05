@@ -120,7 +120,7 @@ export function AppShell({ title, backHref, actions, hasDock, children }: ShellP
         )}
       </main>
 
-      {/* Detail screens swap the tab bar for their action dock (DESIGN.md, Layout). */}
+      {/* Detail screens swap the tab bar for their action dock. */}
       {!hasDock && (
         <nav className="tabbar" aria-label="Main">
           {nav.map((item) => (

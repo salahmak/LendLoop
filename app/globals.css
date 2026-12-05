@@ -1,5 +1,5 @@
 /*
- * LendLoop design system (DESIGN.md), ported from design/prototype.html.
+ * LendLoop design system, ported from the approved HTML prototype.
  * Plain CSS classes, one token set per theme. Tailwind is available for
  * one-off layout utilities only.
  */
@@ -10,7 +10,7 @@
   --surface: #f5f6f8;
   --surface-2: #eceef1;
   --line: #e2e5ea;
-  /* Darker than DESIGN.md's #CDD2D9 so control borders reach 3:1 (WCAG 1.4.11). */
+  /* Darker than the prototype's #CDD2D9 so control borders reach 3:1 (WCAG 1.4.11). */
   --line-strong: #8a93a0;
   --ink: #18202b;
   --muted: #5b6573;

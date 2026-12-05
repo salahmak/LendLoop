@@ -94,9 +94,13 @@ The public landing page at http://127.0.0.1:3000 (signed out) shows available to
 
 ## Screenshots
 
-| Browse (phone)                         | Loan with its activity feed                        | Settings                                   | Admin → Failed                                          |
-| -------------------------------------- | -------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------- |
-| ![Browse](docs/screenshots/browse.png) | ![Loan detail](docs/screenshots/loan-activity.png) | ![Settings](docs/screenshots/settings.png) | ![Failed deliveries](docs/screenshots/admin-failed.png) |
+| Public landing page                           | Browse (signed in)                     | Tool page with its photos                        |
+| --------------------------------------------- | -------------------------------------- | ------------------------------------------------ |
+| ![Landing page](docs/screenshots/landing.png) | ![Browse](docs/screenshots/browse.png) | ![Tool photos](docs/screenshots/tool-photos.png) |
+
+| Loan with its activity feed                        | Settings                                   | Admin → Failed                                          |
+| -------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------- |
+| ![Loan detail](docs/screenshots/loan-activity.png) | ![Settings](docs/screenshots/settings.png) | ![Failed deliveries](docs/screenshots/admin-failed.png) |
 
 ![Admin, all loans, at desktop width](docs/screenshots/admin-all-loans.png)
 
@@ -236,7 +240,7 @@ CI (`.github/workflows/ci.yml`) runs typecheck, lint, tests, `check:workflows` a
 
 To run Next.js on the host against the compose backend: `scripts/write-env-local.sh` writes `.env.local` (Convex URL and admin key), then run `npx convex dev --once` to push function changes and `npm run dev -- -p 3001` for the app.
 
-**Design note.** The UI ports the approved prototype (`design/prototype.html`) to plain CSS in `app/globals.css` instead of the planned shadcn/ui. That means fewer dependencies and an exact match to the reviewed design. One token changed: `--line-strong` is darker than in the prototype (`#8a93a0` light, `#646e7c` dark) so field borders reach 3:1 contrast.
+**Design note.** The UI was designed first as an HTML prototype, then ported to plain CSS in `app/globals.css` instead of a component library such as shadcn/ui. That means fewer dependencies and an exact match to the reviewed design. One token changed: `--line-strong` is darker than in the prototype (`#8a93a0` light, `#646e7c` dark) so field borders reach 3:1 contrast.
 
 ## Known limitations and what changes for production
 
@@ -258,9 +262,9 @@ What changes for production:
 - **More subscribers.** n8n is the only subscriber to events. A general webhook subscription system (per-subscriber secrets, retries and a dead-letter view) is the next step if other systems need events.
 - **More neighborhoods.** A picker, invitations and per-neighborhood admins, following [ADR 0004](docs/adr/0004-neighborhood-scoping.md).
 
-Not done from the plan: the 2–3 minute screen recording of the walkthrough, and shadcn/ui (replaced by plain CSS, see the design note above).
-
 ## Decision records
+
+Code comments cite requirement and decision IDs (`R3`, `KTD5`) from the planning document, which isn't part of this repository. The decisions that shaped the design are recorded here:
 
 - [0001 Runtime assumptions checked on day 1](docs/adr/0001-runtime-assumptions.md)
 - [0002 Transactional outbox for notifications](docs/adr/0002-transactional-outbox.md)

@@ -1,6 +1,6 @@
 import type { Category } from "@/convex/lib/categories";
 
-/** Line icons and tool drawings from design/prototype.html, rendered once per page. */
+/** Line icons and tool drawings from the design prototype, rendered once per page. */
 export function IconSprite() {
   return (
     <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true" focusable="false">
